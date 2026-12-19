@@ -1,0 +1,511 @@
+/* ==========================================================================
+   TCE CODERS CLUB — MODERN DARK THEME FOR DJANGO ADMIN
+   High-contrast, eye-friendly, modern dark palette for backend administration
+   ========================================================================== */
+
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+
+/* --- DJANGO 5 NATIVE CSS VARIABLE OVERRIDES (HIGH CONTRAST DARK) --- */
+:root, [data-theme="dark"], [data-theme="light"], html {
+  color-scheme: dark !important;
+  --primary: #991B1B !important;
+  --secondary: #4C0519 !important;
+  --accent: #F59E0B !important;
+  --body-bg: #0B0F17 !important;
+  --body-fg: #F8FAFC !important;
+  --body-quiet-color: #94A3B8 !important;
+  --body-loud-color: #FFFFFF !important;
+  --header-color: #FFFFFF !important;
+  --header-bg: #3B030E !important;
+  --header-link-color: #FFFFFF !important;
+  --breadcrumbs-bg: #111827 !important;
+  --breadcrumbs-fg: #CBD5E1 !important;
+  --breadcrumbs-link-fg: #60A5FA !important;
+  --link-fg: #60A5FA !important;
+  --link-hover-color: #93C5FD !important;
+  --link-selected-fg: #FFFFFF !important;
+  --hairline-color: #2D3748 !important;
+  --border-color: #334155 !important;
+  --darkened-bg: #0F172A !important;
+  --selected-bg: #1E293B !important;
+  --selected-row: #1F2937 !important;
+  --button-bg: #991B1B !important;
+  --button-hover-bg: #B91C1C !important;
+  --button-fg: #FFFFFF !important;
+  --default-button-bg: #991B1B !important;
+  --default-button-hover-bg: #B91C1C !important;
+  --close-button-bg: #374151 !important;
+  --delete-button-bg: #7F1D1D !important;
+  --delete-button-hover-bg: #991B1B !important;
+
+  /* Custom Modern Admin Variables */
+  --admin-bg-base: #0B0F17;
+  --admin-bg-card: #151D2A;
+  --admin-bg-card-secondary: #1E293B;
+  --admin-bg-input: #0F172A;
+  --admin-border: #334155;
+  --admin-border-focus: #F87171;
+  --admin-text-main: #F8FAFC;
+  --admin-text-muted: #94A3B8;
+  --admin-text-subtle: #64748B;
+  --admin-primary: #991B1B;
+  --admin-primary-hover: #B91C1C;
+  --admin-accent-gold: #F59E0B;
+  --admin-link: #60A5FA;
+  --admin-radius: 8px;
+}
+
+/* --- GLOBAL RESETS & BODY --- */
+html, body {
+  background-color: var(--admin-bg-base) !important;
+  color: var(--admin-text-main) !important;
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+  -webkit-font-smoothing: antialiased;
+}
+
+a:link, a:visited {
+  color: var(--admin-link) !important;
+  text-decoration: none;
+}
+
+a:hover, a:focus {
+  color: #93C5FD !important;
+  text-decoration: underline;
+}
+
+/* --- HEADER & BRANDING --- */
+#header {
+  background: linear-gradient(135deg, #4C0519 0%, #2A010A 100%) !important;
+  color: #FFFFFF !important;
+  padding: 14px 24px !important;
+  border-bottom: 3px solid var(--admin-accent-gold) !important;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4) !important;
+}
+
+#header #branding h1 {
+  font-size: 1.15rem !important;
+  font-weight: 700 !important;
+  color: #FFFFFF !important;
+  letter-spacing: -0.01em !important;
+  margin: 0 !important;
+}
+
+#header a:link, #header a:visited {
+  color: #FFFFFF !important;
+}
+
+#user-tools {
+  font-size: 0.85rem !important;
+  font-weight: 500 !important;
+  color: #E2E8F0 !important;
+}
+
+#user-tools a {
+  background: rgba(255, 255, 255, 0.12) !important;
+  color: #FFFFFF !important;
+  padding: 5px 12px !important;
+  border-radius: 6px !important;
+  border: 1px solid rgba(255, 255, 255, 0.15) !important;
+  text-decoration: none !important;
+  transition: all 0.2s ease;
+}
+
+#user-tools a:hover {
+  background: rgba(255, 255, 255, 0.25) !important;
+  border-color: rgba(255, 255, 255, 0.3) !important;
+}
+
+/* --- BREADCRUMBS --- */
+div.breadcrumbs {
+  background: #111827 !important;
+  border-bottom: 1px solid var(--admin-border) !important;
+  padding: 12px 24px !important;
+  font-size: 0.85rem !important;
+  color: var(--admin-text-muted) !important;
+}
+
+div.breadcrumbs a {
+  color: #60A5FA !important;
+  font-weight: 600 !important;
+}
+
+/* --- NAVIGATION SIDEBAR --- */
+#nav-sidebar {
+  background: #111827 !important;
+  border-right: 1px solid var(--admin-border) !important;
+}
+
+#nav-sidebar .module th {
+  background: #1E293B !important;
+  color: #F8FAFC !important;
+  font-weight: 700 !important;
+  text-transform: uppercase !important;
+  font-size: 0.75rem !important;
+  letter-spacing: 0.05em !important;
+  padding: 10px 14px !important;
+  border-bottom: 1px solid var(--admin-border) !important;
+}
+
+#nav-sidebar tr td a, #nav-sidebar tr th a {
+  color: #CBD5E1 !important;
+}
+
+#nav-sidebar tr.current-model {
+  background: rgba(153, 27, 27, 0.25) !important;
+  border-left: 3px solid #EF4444 !important;
+}
+
+#nav-sidebar tr.current-model th a {
+  color: #FCA5A5 !important;
+  font-weight: 700 !important;
+}
+
+#toggle-nav-sidebar {
+  background: #1E293B !important;
+  border-right: 1px solid var(--admin-border) !important;
+  color: #F8FAFC !important;
+}
+
+/* --- MAIN CONTENT CONTAINER & CARDS --- */
+#content {
+  padding: 24px 30px !important;
+  max-width: 1400px !important;
+  background-color: var(--admin-bg-base) !important;
+}
+
+#content h1 {
+  font-size: 1.5rem !important;
+  font-weight: 800 !important;
+  color: #FFFFFF !important;
+  margin-bottom: 20px !important;
+}
+
+.module {
+  background: var(--admin-bg-card) !important;
+  border: 1px solid var(--admin-border) !important;
+  border-radius: var(--admin-radius) !important;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25) !important;
+  margin-bottom: 24px !important;
+  overflow: hidden !important;
+}
+
+.module h2, .module caption {
+  background: #1E293B !important;
+  color: #F8FAFC !important;
+  font-weight: 700 !important;
+  font-size: 0.95rem !important;
+  padding: 12px 18px !important;
+  border-bottom: 1px solid var(--admin-border) !important;
+}
+
+/* --- FORMS & ROWS --- */
+fieldset {
+  background: var(--admin-bg-card) !important;
+  border: 1px solid var(--admin-border) !important;
+  border-radius: var(--admin-radius) !important;
+  margin-bottom: 20px !important;
+  padding: 16px !important;
+}
+
+fieldset h2 {
+  background: #1E293B !important;
+  color: #F8FAFC !important;
+  padding: 10px 16px !important;
+  margin: -16px -16px 16px -16px !important;
+  border-bottom: 1px solid var(--admin-border) !important;
+  font-size: 0.95rem !important;
+}
+
+.form-row {
+  padding: 16px !important;
+  border-bottom: 1px solid #1E293B !important;
+  color: var(--admin-text-main) !important;
+}
+
+.form-row:last-child {
+  border-bottom: none !important;
+}
+
+.form-row label, label {
+  font-weight: 600 !important;
+  color: #E2E8F0 !important;
+  font-size: 0.9rem !important;
+  display: block;
+  margin-bottom: 6px;
+}
+
+.form-row .help, p.help {
+  color: #94A3B8 !important;
+  font-size: 0.8rem !important;
+  margin-top: 6px !important;
+}
+
+/* --- INPUTS, SELECTS, TEXTAREAS --- */
+input[type="text"], input[type="password"], input[type="email"],
+input[type="url"], input[type="number"], select, textarea {
+  border: 1px solid #475569 !important;
+  border-radius: 6px !important;
+  padding: 9px 12px !important;
+  font-size: 0.9rem !important;
+  color: #F8FAFC !important;
+  background-color: var(--admin-bg-input) !important;
+  transition: all 0.2s ease !important;
+  font-family: inherit !important;
+  box-sizing: border-box !important;
+}
+
+input[type="text"]:focus, input[type="password"]:focus, select:focus, textarea:focus {
+  border-color: #F87171 !important;
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.3) !important;
+  outline: none !important;
+  background-color: #131C2E !important;
+}
+
+/* --- THE PERMISSIONS DUAL SELECTOR WIDGET (/admin/auth/group/add/) --- */
+.selector {
+  width: 100% !important;
+  max-width: 950px !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 16px !important;
+  margin-top: 8px !important;
+}
+
+.selector-available, .selector-chosen {
+  flex: 1 !important;
+  background: var(--admin-bg-card-secondary) !important;
+  border: 1px solid var(--admin-border) !important;
+  border-radius: var(--admin-radius) !important;
+  padding: 16px !important;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.3) !important;
+}
+
+.selector h2 {
+  background: transparent !important;
+  border: none !important;
+  padding: 0 0 10px 0 !important;
+  font-size: 0.92rem !important;
+  font-weight: 700 !important;
+  margin: 0 !important;
+}
+
+.selector-available h2 {
+  color: #38BDF8 !important; /* Sky Blue */
+}
+
+.selector-chosen h2 {
+  color: #4ADE80 !important; /* Mint Green */
+}
+
+.selector .selector-filter {
+  border: 1px solid #475569 !important;
+  border-radius: 6px !important;
+  margin-bottom: 10px !important;
+  padding: 6px 12px !important;
+  background: var(--admin-bg-input) !important;
+  display: flex !important;
+  align-items: center !important;
+}
+
+.selector .selector-filter label {
+  display: inline-block !important;
+  margin: 0 8px 0 0 !important;
+  color: #94A3B8 !important;
+}
+
+.selector .selector-filter input {
+  width: 90% !important;
+  border: none !important;
+  background: transparent !important;
+  color: #FFFFFF !important;
+  padding: 4px 0 !important;
+  font-size: 0.85rem !important;
+  box-shadow: none !important;
+}
+
+.selector .selector-filter input::placeholder {
+  color: #64748B !important;
+}
+
+.selector select {
+  width: 100% !important;
+  height: 320px !important;
+  border: 1px solid #334155 !important;
+  border-radius: 6px !important;
+  padding: 6px !important;
+  font-size: 0.85rem !important;
+  line-height: 1.6 !important;
+  background-color: #0B0F17 !important;
+  color: #E2E8F0 !important;
+}
+
+.selector select option {
+  padding: 6px 10px !important;
+  border-radius: 4px !important;
+  margin-bottom: 2px !important;
+  color: #E2E8F0 !important;
+  background: #0B0F17 !important;
+}
+
+.selector select option:hover {
+  background-color: #1E293B !important;
+  color: #FFFFFF !important;
+}
+
+.selector select option:checked {
+  background-color: var(--admin-primary) !important;
+  color: #FFFFFF !important;
+}
+
+.selector-chooser {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 10px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+}
+
+.selector-chooser li {
+  list-style: none !important;
+  margin: 0 !important;
+}
+
+.selector-add, .selector-remove {
+  background-color: #1E293B !important;
+  border: 1px solid #475569 !important;
+  border-radius: 6px !important;
+  color: #F8FAFC !important;
+  width: 38px !important;
+  height: 38px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  transition: all 0.2s ease !important;
+  cursor: pointer !important;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3) !important;
+}
+
+.selector-add:hover, .selector-remove:hover {
+  background-color: #DC2626 !important;
+  color: #FFFFFF !important;
+  border-color: #EF4444 !important;
+  transform: scale(1.05);
+}
+
+a.selector-chooseall, a.selector-clearall {
+  color: #60A5FA !important;
+  font-weight: 600 !important;
+  font-size: 0.82rem !important;
+  text-decoration: none !important;
+  display: inline-block !important;
+  margin-top: 8px !important;
+  padding: 4px 8px !important;
+  border-radius: 4px !important;
+  background: rgba(96, 165, 250, 0.1) !important;
+  border: 1px solid rgba(96, 165, 250, 0.2) !important;
+  transition: all 0.2s ease !important;
+}
+
+a.selector-chooseall:hover, a.selector-clearall:hover {
+  background: rgba(96, 165, 250, 0.25) !important;
+  text-decoration: none !important;
+  color: #93C5FD !important;
+}
+
+/* --- BUTTONS & ACTIONS --- */
+.submit-row {
+  background: var(--admin-bg-card) !important;
+  border: 1px solid var(--admin-border) !important;
+  border-radius: var(--admin-radius) !important;
+  padding: 16px 22px !important;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2) !important;
+  margin-top: 24px !important;
+}
+
+.submit-row input[type="submit"], input[type="submit"].default, .button {
+  background-color: var(--admin-primary) !important;
+  color: #FFFFFF !important;
+  font-weight: 700 !important;
+  border-radius: 6px !important;
+  padding: 10px 20px !important;
+  border: 1px solid rgba(255, 255, 255, 0.15) !important;
+  cursor: pointer !important;
+  transition: all 0.2s ease !important;
+  font-size: 0.9rem !important;
+}
+
+.submit-row input[type="submit"]:hover, .button:hover {
+  background-color: var(--admin-primary-hover) !important;
+  box-shadow: 0 2px 10px rgba(220, 38, 38, 0.4) !important;
+}
+
+.submit-row a.closelink {
+  color: #94A3B8 !important;
+  font-weight: 600 !important;
+  padding: 8px 14px !important;
+}
+
+.submit-row a.closelink:hover {
+  color: #FFFFFF !important;
+}
+
+.submit-row a.deletelink {
+  background: #7F1D1D !important;
+  color: #FCA5A5 !important;
+  border: 1px solid #991B1B !important;
+  font-weight: 600 !important;
+  border-radius: 6px !important;
+  padding: 9px 16px !important;
+  text-decoration: none !important;
+}
+
+.submit-row a.deletelink:hover {
+  background: #991B1B !important;
+  color: #FFFFFF !important;
+}
+
+/* --- TABLES & CHANGELISTS --- */
+table {
+  background: var(--admin-bg-card) !important;
+  border: 1px solid var(--admin-border) !important;
+}
+
+thead th {
+  background: #1E293B !important;
+  color: #F8FAFC !important;
+  border-bottom: 2px solid var(--admin-border) !important;
+  font-weight: 700 !important;
+}
+
+tbody tr {
+  background-color: var(--admin-bg-card) !important;
+  color: #CBD5E1 !important;
+}
+
+tbody tr:nth-child(even) {
+  background-color: #121926 !important;
+}
+
+tbody tr:hover {
+  background-color: #1E293B !important;
+}
+
+tbody td, tbody th {
+  border-bottom: 1px solid #1E293B !important;
+}
+
+/* --- ERROR MESSAGES & ALERTS --- */
+ul.errorlist {
+  background: rgba(127, 29, 29, 0.4) !important;
+  border: 1px solid #DC2626 !important;
+  color: #FECACA !important;
+  border-radius: 6px !important;
+  padding: 8px 16px !important;
+}
+
+.errornote {
+  background: #7F1D1D !important;
+  border: 1px solid #DC2626 !important;
+  color: #FFFFFF !important;
+  border-radius: 6px !important;
+}

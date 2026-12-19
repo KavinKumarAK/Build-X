@@ -1,0 +1,173 @@
+@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap');
+
+body {
+  color: #333333;
+  font-family: 'Poppins', sans-serif;
+  background-color: #c4c3c3;
+  text-decoration: none !important;
+
+}
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+  text-decoration: none !important;
+}
+
+h1,
+h2,
+h3,
+h5,
+h4,
+h6 {
+  color: #444444;
+}
+
+fieldset {
+  color: black;
+}
+
+dl {
+  color: black;
+}
+
+ul {
+  margin: 0;
+}
+
+a {
+  color: #7C041B;
+}
+
+.bg-white-text {
+  color: #ffffff !important;
+}
+
+a:hover {
+  color: #7C041B;
+  opacity: .7;
+  text-decoration: none;
+}
+
+.active {
+  color: #a19975;
+}
+
+section {
+  padding: 0px 0;
+}
+
+.bg-primary {
+  background-color: #7C041B !important;
+}
+
+.bg-light {
+  background-color: #a19975 !important;
+}
+
+.bg-grey {
+  background-color: antiquewhite !important;
+}
+
+.bg-white {
+  background-color: white;
+}
+
+.navbar {
+  min-height: 60px;
+}
+
+.nav-link {
+  color: #a19975;
+  padding-left: 50px !important;
+}
+
+@media (max-width: 800px) {
+  .nav-link {
+    padding-left: 10px !important;
+    padding-top: 30px !important;
+  }
+  }
+
+.navbar-nav .nav-link {
+  font-size: 17px;
+  font-weight: 500;
+}
+
+.container .navbar-brand {
+  font-size: 22px;
+  font-weight: 600;
+}
+
+.navbar-toggler:focus {
+  box-shadow: none;
+  outline: none;
+}
+
+.bg-steel {
+  background-color: #7C041B;
+}
+
+
+.content-section {
+  background: #ffffff;
+  padding: 10px 20px;
+  border: 1px solid #dddddd;
+  border-radius: 3px;
+  margin-bottom: 20px;
+}
+
+
+footer {
+  padding: 10px 0;
+  text-align: center;
+}
+
+.slider-content .head {
+  font-size: 20px;
+  font-weight: 500;
+}
+
+@media (max-width: 947px) {
+
+  .slider-content .head {
+    font-size: 16px;
+    font-weight: 600;
+  }
+}
+
+
+
+@media (max-width: 690px) {
+  .max-width {
+    padding: 0 10px;
+  }
+
+  .slider-content .head {
+    font-size: 16px;
+    font-weight: 600;
+  }
+}
+
+@media (max-width: 500px) {
+  .slider-content .head {
+    font-size: 15px;
+    font-weight: 600;
+  }
+}
+
+
+
+.slider-2 .max-width {
+  margin: auto 0 auto 30px;
+}
+
+@media (max-width: 551px) {
+
+  .slider-2 {
+    height: 50vh;
+    opacity: 0.9;
+    margin: auto 0 auto 0px;
+  }
+}

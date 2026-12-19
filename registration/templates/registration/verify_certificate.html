@@ -1,0 +1,92 @@
+{% extends "registration/base.html" %}
+{% load static %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-8">
+
+    {% if search_mode %}
+    <!-- Verification Search Box -->
+    <div class="card card-modern p-4 p-md-5 text-center">
+      <div class="mb-3">
+        <i class="bi bi-patch-check-fill text-primary" style="font-size: 3rem;"></i>
+      </div>
+      <h3 class="mb-2">Verify Certificate Authenticity</h3>
+      <p class="text-muted mb-4">Enter the official Certificate ID printed on the certificate to confirm its authenticity.</p>
+
+      <form method="GET" action="{% url 'verify_certificate_search' %}" class="row g-2 justify-content-center">
+        <div class="col-md-8">
+          <input type="text" name="cert_no" class="form-control form-control-lg font-monospace text-center text-uppercase" placeholder="e.g. TCE-CC-2022-A1B2C3" required autofocus>
+        </div>
+        <div class="col-md-3">
+          <button type="submit" class="btn btn-tce btn-lg w-100"><i class="bi bi-search me-1"></i>Verify</button>
+        </div>
+      </form>
+    </div>
+
+    {% elif verified %}
+    <!-- Verified Certificate Presentation -->
+    <div class="card card-modern overflow-hidden">
+      <div class="p-4 text-center text-white" style="background: linear-gradient(135deg, #15803d 0%, #166534 100%);">
+        <i class="bi bi-patch-check-fill fs-1 d-block mb-1"></i>
+        <h4 class="text-white mb-0">OFFICIAL CERTIFICATE VERIFIED</h4>
+        <p class="small text-white-50 mb-0">Thiagarajar College of Engineering — Coders Club</p>
+      </div>
+
+      <div class="card-body p-4 p-md-5">
+        <div class="text-center mb-4 pb-3 border-bottom">
+          <span class="text-muted small text-uppercase">Certificate Identifier</span>
+          <h3 class="font-monospace text-dark mt-1">{{ cert_no }}</h3>
+          <span class="badge bg-success px-3 py-1"><i class="bi bi-shield-check me-1"></i>Valid & Authentic Record</span>
+        </div>
+
+        <div class="row g-3">
+          <div class="col-sm-6">
+            <label class="text-muted small text-uppercase fw-bold">Recipient Name</label>
+            <p class="fs-5 fw-bold text-dark mb-0">{{ recipient_name }}</p>
+          </div>
+          <div class="col-sm-6">
+            <label class="text-muted small text-uppercase fw-bold">Roll / Reg Number</label>
+            <p class="fs-5 font-monospace text-dark mb-0">{{ masked_reg }}</p>
+          </div>
+          <div class="col-sm-6">
+            <label class="text-muted small text-uppercase fw-bold">Event / Contest</label>
+            <p class="fs-5 fw-bold text-primary mb-0">{{ event_name }}</p>
+          </div>
+          <div class="col-sm-6">
+            <label class="text-muted small text-uppercase fw-bold">Department / Institution</label>
+            <p class="fs-6 text-dark mb-0">{{ department }}</p>
+          </div>
+        </div>
+
+        <div class="mt-4 pt-3 border-top text-center text-muted small">
+          <p class="mb-0">This record is securely verified from the TCE Coders Club database.</p>
+          <a href="{% url 'verify_certificate_search' %}" class="btn btn-sm btn-outline-secondary mt-3">Verify Another Certificate</a>
+        </div>
+      </div>
+    </div>
+
+    {% else %}
+    <!-- Unverified / Invalid Certificate -->
+    <div class="card card-modern p-4 p-md-5 text-center">
+      <div class="mb-3">
+        <i class="bi bi-exclamation-octagon-fill text-danger" style="font-size: 3rem;"></i>
+      </div>
+      <h3 class="text-danger mb-2">Certificate Not Found</h3>
+      <p class="text-muted mb-4">No matching active certificate was found for identifier: <code class="fs-5">{{ cert_no }}</code>.</p>
+      <div class="alert alert-light border small text-start mx-auto" style="max-width: 500px;">
+        <strong>Common reasons:</strong>
+        <ul class="mb-0 ps-3 mt-1">
+          <li>The Certificate ID was entered incorrectly.</li>
+          <li>The certificate has not yet been approved or issued by the club coordinator.</li>
+        </ul>
+      </div>
+      <div class="mt-4">
+        <a href="{% url 'verify_certificate_search' %}" class="btn btn-tce"><i class="bi bi-arrow-left me-1"></i>Try Another ID</a>
+      </div>
+    </div>
+    {% endif %}
+
+  </div>
+</div>
+{% endblock %}

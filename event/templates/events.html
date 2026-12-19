@@ -1,0 +1,73 @@
+{% extends "registration/base.html" %}
+{% load static %}
+
+{% block content %}
+<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-2">
+  <div>
+    <h2 class="mb-1"><i class="bi bi-calendar-event text-danger me-2"></i>Club Events & Workshops</h2>
+    <p class="text-muted small mb-0">Technical workshops, tech talks, hackathons, and webinars organized by TCE Coders Club.</p>
+  </div>
+  <div>
+    <a href="{% url 'Event_Registration' %}" class="btn btn-tce"><i class="bi bi-pencil-square me-1"></i>Event Registration Form</a>
+  </div>
+</div>
+
+<div class="row g-4">
+  {% if events %}
+    {% for event in events %}
+    <div class="col-lg-4 col-md-6">
+      <div class="card card-modern h-100 d-flex flex-column">
+        {% if event.Event_Poster %}
+          <img src="{{ event.Event_Poster }}" class="card-img-top" alt="{{ event.Event_Name }}" style="height: 180px; object-fit: cover;">
+        {% else %}
+          <div class="bg-light text-center py-5 border-bottom">
+            <i class="bi bi-calendar-check text-muted" style="font-size: 3rem;"></i>
+          </div>
+        {% endif %}
+
+        <div class="card-body d-flex flex-column p-4">
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <span class="badge {% if event.Event_State %}badge-open{% else %}badge-closed{% endif %}">
+              {% if event.Event_State %}<i class="bi bi-circle-fill me-1 small"></i>Upcoming{% else %}Closed{% endif %}
+            </span>
+            <small class="text-muted"><i class="bi bi-clock me-1"></i>{{ event.Event_Date|date:"M d, Y" }}</small>
+          </div>
+
+          <h5 class="card-title fw-bold text-dark mb-2">{{ event.Event_Name }}</h5>
+
+          <div class="card-text text-muted small mb-4 flex-grow-1">
+            {% if event.Event_Rich_Description %}
+              {{ event.Event_Rich_Description|safe }}
+            {% elif event.Event_Description %}
+              <p>{{ event.Event_Description }}</p>
+            {% else %}
+              <p class="fst-italic text-secondary">No description provided for this event.</p>
+            {% endif %}
+          </div>
+
+          <div class="mt-auto pt-3 border-top d-flex justify-content-between align-items-center">
+            <small class="text-muted">{{ event.Event_Date|time:"h:i A" }}</small>
+            {% if event.Event_State %}
+              <a href="{{ event.Event_Link }}" class="btn btn-sm btn-tce" target="_blank" rel="noopener">Register / Join <i class="bi bi-arrow-right ms-1"></i></a>
+            {% else %}
+              <span class="badge bg-secondary">Registrations Closed</span>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+  {% else %}
+    <div class="col-12">
+      <div class="card card-modern p-5 text-center text-muted">
+        <i class="bi bi-calendar-x fs-1 text-secondary opacity-50 mb-3"></i>
+        <h4 class="text-dark">No Events Scheduled</h4>
+        <p class="small mb-3">Check back soon for upcoming workshops and club meetups!</p>
+        <div>
+          <a href="{% url 'contests' %}" class="btn btn-outline-tce btn-sm">Explore Contests Instead</a>
+        </div>
+      </div>
+    </div>
+  {% endif %}
+</div>
+{% endblock %}

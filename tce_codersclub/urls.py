@@ -1,0 +1,79 @@
+"""
+tce_codersclub URL Configuration
+"""
+from django.contrib import admin
+from django.conf import settings
+from django.conf.urls.static import static
+from django.contrib.auth import views as auth_views
+from django.urls import path, include
+from machina import urls as machina_urls
+
+from event import views as event_views
+from registration import views as registration_views
+
+admin.site.site_header = 'TCE Coders Club Dashboard'
+admin.site.index_title = 'Admin'
+admin.site.site_title = 'TCE Coders Club'
+
+urlpatterns = [
+    # Core pages
+    path('', event_views.home, name='home'),
+    path('events/', event_views.events, name='events'),
+    path('contests/', event_views.contests, name='contests'),
+    path('admin/', admin.site.urls),
+
+    # Student Dashboard
+    path('dashboard/', registration_views.student_dashboard, name='dashboard'),
+
+    # Registrations
+    path('registration/event/', registration_views.EventRegistration.as_view(extra_context={'title': 'Event Registration'}), name='Event_Registration'),
+    path('registration/contest/', registration_views.ContestRegistration.as_view(extra_context={'title': 'Contest Registration'}), name='Contest_Registration'),
+
+    # Feedback
+    path('feedback/event/', registration_views.event_feedback, name='event_feedback'),
+    path('feedback/contest/', registration_views.contest_feedback, name='contest_feedback'),
+
+    # Certificates
+    path('certificate/', registration_views.CertificationCreateView.as_view(extra_context={'title': 'Certificate'}), name='certificate'),
+    path('certificate/download/<int:pk>/', registration_views.download_certificate_by_id, name='download_certificate_by_id'),
+    path('certificate/verify/<str:cert_no>/', registration_views.verify_certificate, name='verify_certificate'),
+    path('certificate/verify/', registration_views.verify_certificate_search, name='verify_certificate_search'),
+
+    # Organizer Exports
+    path('organizer/export/registrations/', registration_views.export_registrations_csv, name='export_registrations_csv'),
+
+    # Forum (django-machina)
+    path('forum/', include(machina_urls), name='forum'),
+
+    # Authentication
+    path('sign-in/', auth_views.LoginView.as_view(template_name="sign_in.html"), name='signin'),
+    path('accounts/login/', auth_views.LoginView.as_view(template_name="sign_in.html"), name='login'),
+    path('sign-out/', registration_views.user_sign_out, name='signout'),
+    path('sign-up/', registration_views.sign_up, name='signup'),
+
+    # Password Reset
+    path('password-reset/',
+         auth_views.PasswordResetView.as_view(template_name='password_reset.html'),
+         name='password_reset'),
+    path('password-reset/done/',
+         auth_views.PasswordResetDoneView.as_view(template_name='password_reset_done.html'),
+         name='password_reset_done'),
+    path('password-reset-confirm/<uidb64>/<token>/',
+         auth_views.PasswordResetConfirmView.as_view(template_name='password_reset_confirm.html'),
+         name='password_reset_confirm'),
+    path('password-reset-complete/',
+         auth_views.PasswordResetCompleteView.as_view(template_name='password_reset_complete.html'),
+         name='password_reset_complete'),
+]
+
+# Static & Media routing
+if settings.DEBUG:
+    urlpatterns += static(settings.STATIC_URL, document_root=settings.STATIC_ROOT)
+    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
+else:
+    urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
+
+handler400 = 'registration.views.error_404'
+handler403 = 'registration.views.error_404'
+handler404 = 'registration.views.error_404'
+handler500 = 'registration.views.error_500'

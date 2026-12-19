@@ -1,0 +1,90 @@
+{% extends "registration/base.html" %}
+{% load static %}
+
+{% block content %}
+<!-- Hero Section -->
+<div class="hero-section text-center text-lg-start">
+  <div class="row align-items-center gy-4">
+    <div class="col-lg-8">
+      <span class="hero-badge"><i class="bi bi-mortarboard-fill me-1"></i> Department of CSE • TCE Madurai</span>
+      <h1 class="hero-title">Create. Build. Innovate.</h1>
+      <p class="hero-subtitle">
+        The official digital coding platform for Thiagarajar College of Engineering. Join peer coders, participate in monthly challenges, earn verified certificates, and level up your software engineering skills.
+      </p>
+      <div class="d-flex flex-wrap gap-3 justify-content-center justify-content-lg-start">
+        {% if user.is_authenticated %}
+          <a href="{% url 'dashboard' %}" class="btn btn-warning btn-lg fw-bold px-4"><i class="bi bi-speedometer2 me-2"></i>My Dashboard</a>
+        {% else %}
+          <a href="{% url 'signup' %}" class="btn btn-warning btn-lg fw-bold px-4"><i class="bi bi-person-plus me-2"></i>Join Coders Club</a>
+        {% endif %}
+        <a href="{% url 'contests' %}" class="btn btn-outline-light btn-lg px-4"><i class="bi bi-trophy me-2"></i>View Contests</a>
+        <a href="/forum/" class="btn btn-outline-light btn-lg px-4"><i class="bi bi-chat-dots me-2"></i>Forum</a>
+      </div>
+    </div>
+    <div class="col-lg-4 text-center d-none d-lg-block">
+      <img src="{% static 'media/codersclub.png' %}" alt="TCE Coders Club" class="img-fluid" style="max-height: 220px; filter: drop-shadow(0 10px 15px rgba(0,0,0,0.3));">
+    </div>
+  </div>
+</div>
+
+<!-- Core Pillars -->
+<div class="row g-4 mb-5">
+  <div class="col-md-4">
+    <div class="card card-modern h-100 p-4">
+      <div class="stat-icon mb-3"><i class="bi bi-code-slash"></i></div>
+      <h5 class="fw-bold">Monthly Coding Contests</h5>
+      <p class="text-muted small mb-3">Compete in monthly algorithmic challenges on HackerRank designed by alumni and senior mentors to test and grow your problem-solving skills.</p>
+      <a href="{% url 'contests' %}" class="fw-bold mt-auto small">Explore Contests <i class="bi bi-arrow-right"></i></a>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="card card-modern h-100 p-4">
+      <div class="stat-icon mb-3" style="background-color: #dbeafe; color: #1e40af;"><i class="bi bi-patch-check"></i></div>
+      <h5 class="fw-bold">Automated Verified Certificates</h5>
+      <p class="text-muted small mb-3">Eligible participants receive tamper-proof, officially stamped PDF certificates with unique verification IDs verifiable by employers and recruiters.</p>
+      <a href="{% url 'certificate' %}" class="fw-bold mt-auto small text-primary">Get Certificates <i class="bi bi-arrow-right"></i></a>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="card card-modern h-100 p-4">
+      <div class="stat-icon mb-3" style="background-color: #dcfce7; color: #166534;"><i class="bi bi-people"></i></div>
+      <h5 class="fw-bold">Peer Discussion Community</h5>
+      <p class="text-muted small mb-3">Discuss problem editorials, share system design solutions, prepare for technical interviews, and collaborate across departments in our active forum.</p>
+      <a href="/forum/" class="fw-bold mt-auto small text-success">Join Discussions <i class="bi bi-arrow-right"></i></a>
+    </div>
+  </div>
+</div>
+
+<!-- About TCE & Coders Club Sections -->
+<div class="card card-modern mb-4 overflow-hidden">
+  <div class="row g-0">
+    <div class="col-md-4 p-4 text-center d-flex align-items-center justify-content-center bg-light">
+      <img src="{% static 'media/tceLogo.png' %}" alt="TCE Logo" class="img-fluid" style="max-height: 180px;">
+    </div>
+    <div class="col-md-8 p-4 p-md-5">
+      <span class="badge bg-secondary mb-2">ABOUT THE INSTITUTION</span>
+      <h4 class="fw-bold mb-3">Thiagarajar College of Engineering</h4>
+      <p class="text-muted" style="text-align: justify;">
+        Spread across 143 acres near Thirupparankundram, Madurai, TCE is an autonomous government-aided institution founded in 1957. With the motto <em>"கடமையே உயிர்" (Duty is Life)</em>, TCE aims at creating quality professionals to meet emerging industrial and social needs through innovative teaching, applied research, and industrial interaction.
+      </p>
+      <a href="https://www.tce.edu/" target="_blank" rel="noopener" class="btn btn-outline-tce btn-sm">Visit TCE Website <i class="bi bi-box-arrow-up-right ms-1"></i></a>
+    </div>
+  </div>
+</div>
+
+<div class="card card-modern mb-5 overflow-hidden">
+  <div class="row g-0 flex-md-row-reverse">
+    <div class="col-md-4 p-4 text-center d-flex align-items-center justify-content-center bg-light">
+      <img src="{% static 'media/cs1.png' %}" alt="CSE Department" class="img-fluid" style="max-height: 180px;">
+    </div>
+    <div class="col-md-8 p-4 p-md-5">
+      <span class="badge bg-secondary mb-2">ABOUT THE DEPARTMENT</span>
+      <h4 class="fw-bold mb-3">Department of Computer Science & Engineering</h4>
+      <p class="text-muted" style="text-align: justify;">
+        The FIST-supported CSE Department has Knowledge Engineering as its theme area, featuring laboratories supported by Microsoft, Intel, TCS, and HP. The department actively drives innovative research, national recognition, and student-run initiatives including the Coders Club.
+      </p>
+      <a href="https://www.tce.edu/dept/cse/home" target="_blank" rel="noopener" class="btn btn-outline-tce btn-sm">Department Overview <i class="bi bi-box-arrow-up-right ms-1"></i></a>
+    </div>
+  </div>
+</div>
+{% endblock %}

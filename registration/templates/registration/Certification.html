@@ -1,0 +1,59 @@
+{% extends "registration/base.html" %}
+{% load crispy_forms_tags %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-8">
+
+    {% if user.is_authenticated %}
+    <div class="alert alert-info border-info d-flex align-items-center justify-content-between p-3 mb-4 shadow-sm" role="alert">
+      <div>
+        <i class="bi bi-info-circle-fill fs-5 me-2"></i>
+        You are logged in! Your earned certificates are ready for 1-click download in your student dashboard.
+      </div>
+      <a href="{% url 'dashboard' %}" class="btn btn-sm btn-primary">Go to Dashboard</a>
+    </div>
+    {% endif %}
+
+    <div class="card card-modern p-4 p-md-5 mb-4">
+      <div class="text-center mb-4">
+        <div class="stat-icon mx-auto mb-2" style="background-color: #dbeafe; color: #1e40af;"><i class="bi bi-award"></i></div>
+        <h3 class="fw-bold mb-1">Download Participation Certificate</h3>
+        <p class="text-muted small">Enter your college registration number and select the completed contest to retrieve your verified PDF certificate.</p>
+      </div>
+
+      <div class="alert alert-light border small text-muted mb-4">
+        <i class="bi bi-shield-check text-success me-1"></i>
+        <strong>Eligibility Requirement:</strong> Certificates are generated only for students whose contest attendance has been confirmed by the club coordinators.
+      </div>
+
+      <form method="POST">
+        {% csrf_token %}
+        <fieldset class="form-group mb-4">
+          {{ form|crispy }}
+        </fieldset>
+        <div class="d-grid gap-2">
+          <button class="btn btn-tce btn-lg fw-bold" type="submit"><i class="bi bi-file-earmark-pdf me-2"></i>Generate & Download Certificate</button>
+        </div>
+      </form>
+    </div>
+
+    <!-- Additional Help and Verification Links -->
+    <div class="card card-modern p-4 text-center">
+      <div class="row g-3 align-items-center">
+        <div class="col-md-6 border-end-md">
+          <h6 class="fw-bold mb-1"><i class="bi bi-chat-heart text-warning me-1"></i>Feedback Pending?</h6>
+          <p class="text-muted small mb-2">Submitted feedback helps us improve contests and unlocks certificate issuance.</p>
+          <a href="{% url 'contest_feedback' %}" class="btn btn-sm btn-outline-secondary">Fill Feedback Form</a>
+        </div>
+        <div class="col-md-6">
+          <h6 class="fw-bold mb-1"><i class="bi bi-patch-check text-primary me-1"></i>Verify Authenticity?</h6>
+          <p class="text-muted small mb-2">Have a Certificate ID? Check its official validity on our public verification portal.</p>
+          <a href="{% url 'verify_certificate_search' %}" class="btn btn-sm btn-outline-primary">Verify a Certificate</a>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+{% endblock %}

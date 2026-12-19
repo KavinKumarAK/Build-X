@@ -1,0 +1,307 @@
+/* ==========================================================================
+   TCE CODERS CLUB — MODERN DESIGN SYSTEM
+   Thiagarajar College of Engineering, Madurai
+   ========================================================================== */
+
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap');
+
+:root {
+  --tce-maroon: #7C041B;
+  --tce-maroon-dark: #5B0213;
+  --tce-maroon-light: #9B0C26;
+  --tce-gold: #c59b27;
+  --tce-gold-light: #fef3c7;
+  --bg-slate: #f8fafc;
+  --text-main: #1e293b;
+  --text-muted: #64748b;
+  --border-color: #e2e8f0;
+  --card-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.07), 0 2px 4px -2px rgb(0 0 0 / 0.07);
+  --card-shadow-hover: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+}
+
+html {
+  position: relative;
+  min-height: 100%;
+}
+
+body {
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  color: var(--text-main);
+  background-color: var(--bg-slate);
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  margin: 0;
+  line-height: 1.6;
+}
+
+/* --- TYPOGRAPHY & LINKS --- */
+h1, h2, h3, h4, h5, h6 {
+  font-weight: 700;
+  color: #0f172a;
+  letter-spacing: -0.02em;
+}
+
+a {
+  color: var(--tce-maroon);
+  text-decoration: none;
+  transition: all 0.2s ease-in-out;
+}
+
+a:hover {
+  color: var(--tce-maroon-dark);
+  text-decoration: underline;
+}
+
+code, pre {
+  font-family: 'JetBrains Mono', monospace;
+}
+
+/* --- NAVBAR --- */
+.navbar-custom {
+  background: linear-gradient(135deg, var(--tce-maroon) 0%, var(--tce-maroon-dark) 100%);
+  box-shadow: 0 4px 12px rgba(124, 4, 27, 0.2);
+  padding: 0.75rem 0;
+  border-bottom: 2px solid var(--tce-gold);
+}
+
+.navbar-custom .navbar-brand {
+  font-weight: 800;
+  font-size: 1.25rem;
+  color: #ffffff !important;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  letter-spacing: -0.01em;
+}
+
+.navbar-custom .navbar-brand img {
+  border-radius: 6px;
+  background: #ffffff;
+  padding: 2px;
+}
+
+.navbar-custom .nav-link {
+  color: rgba(255, 255, 255, 0.9) !important;
+  font-weight: 600;
+  font-size: 0.95rem;
+  padding: 0.5rem 1rem !important;
+  border-radius: var(--radius-sm);
+  transition: all 0.2s ease;
+}
+
+.navbar-custom .nav-link:hover,
+.navbar-custom .nav-link.active {
+  color: #ffffff !important;
+  background-color: rgba(255, 255, 255, 0.15);
+}
+
+.btn-nav-accent {
+  background-color: var(--tce-gold);
+  color: #1e293b !important;
+  font-weight: 700;
+  padding: 0.4rem 1rem !important;
+  border-radius: 30px !important;
+  margin-left: 0.5rem;
+}
+
+.btn-nav-accent:hover {
+  background-color: #d8aa32 !important;
+  color: #000000 !important;
+  text-decoration: none !important;
+  transform: translateY(-1px);
+}
+
+/* --- BUTTONS --- */
+.btn-tce {
+  background-color: var(--tce-maroon);
+  color: #ffffff;
+  font-weight: 600;
+  border: none;
+  border-radius: var(--radius-sm);
+  padding: 0.6rem 1.4rem;
+  transition: all 0.2s ease;
+}
+
+.btn-tce:hover {
+  background-color: var(--tce-maroon-dark);
+  color: #ffffff;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 10px rgba(124, 4, 27, 0.25);
+}
+
+.btn-outline-tce {
+  border: 2px solid var(--tce-maroon);
+  color: var(--tce-maroon);
+  font-weight: 600;
+  border-radius: var(--radius-sm);
+  padding: 0.5rem 1.3rem;
+  background: transparent;
+  transition: all 0.2s ease;
+}
+
+.btn-outline-tce:hover {
+  background-color: var(--tce-maroon);
+  color: #ffffff;
+  text-decoration: none;
+}
+
+/* --- CARDS --- */
+.card-modern {
+  background: #ffffff;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  box-shadow: var(--card-shadow);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  overflow: hidden;
+}
+
+.card-modern:hover {
+  transform: translateY(-3px);
+  box-shadow: var(--card-shadow-hover);
+}
+
+.card-modern .card-header {
+  background-color: #ffffff;
+  border-bottom: 1px solid var(--border-color);
+  font-weight: 700;
+  padding: 1rem 1.25rem;
+}
+
+/* --- HERO SECTION --- */
+.hero-section {
+  background: linear-gradient(135deg, rgba(124, 4, 27, 0.95), rgba(91, 2, 19, 0.98)), url('/static/media/banner.jpg');
+  background-size: cover;
+  background-position: center;
+  color: #ffffff;
+  padding: 4.5rem 1.5rem;
+  border-radius: var(--radius-lg);
+  margin-bottom: 2.5rem;
+  box-shadow: 0 10px 25px -5px rgba(124, 4, 27, 0.3);
+}
+
+.hero-badge {
+  display: inline-block;
+  background: rgba(255, 255, 255, 0.15);
+  color: #fef3c7;
+  padding: 0.35rem 0.85rem;
+  border-radius: 30px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  margin-bottom: 1rem;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+.hero-title {
+  font-size: 2.75rem;
+  font-weight: 800;
+  color: #ffffff;
+  margin-bottom: 1rem;
+  line-height: 1.15;
+}
+
+.hero-subtitle {
+  font-size: 1.15rem;
+  color: rgba(255, 255, 255, 0.9);
+  max-width: 650px;
+  margin-bottom: 1.75rem;
+}
+
+/* --- STAT CARDS --- */
+.stat-card {
+  background: #ffffff;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 1.25rem;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  box-shadow: var(--card-shadow);
+}
+
+.stat-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.5rem;
+  background-color: var(--tce-gold-light);
+  color: var(--tce-maroon);
+}
+
+.stat-value {
+  font-size: 1.75rem;
+  font-weight: 800;
+  color: #0f172a;
+  line-height: 1;
+}
+
+.stat-label {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+/* --- BADGES --- */
+.badge-open {
+  background-color: #dcfce7;
+  color: #166534;
+  font-weight: 700;
+  padding: 0.35rem 0.65rem;
+  border-radius: 20px;
+  font-size: 0.75rem;
+}
+
+.badge-closed {
+  background-color: #f1f5f9;
+  color: #475569;
+  font-weight: 700;
+  padding: 0.35rem 0.65rem;
+  border-radius: 20px;
+  font-size: 0.75rem;
+}
+
+.badge-verified {
+  background-color: #dbeafe;
+  color: #1e40af;
+  font-weight: 700;
+  padding: 0.35rem 0.65rem;
+  border-radius: 20px;
+  font-size: 0.75rem;
+}
+
+/* --- FOOTER --- */
+footer.site-footer {
+  margin-top: auto;
+  background-color: #0f172a;
+  color: #94a3b8;
+  padding: 2rem 0;
+  border-top: 3px solid var(--tce-maroon);
+  font-size: 0.9rem;
+}
+
+footer.site-footer a {
+  color: #cbd5e1;
+}
+
+footer.site-footer a:hover {
+  color: #ffffff;
+}
+
+/* Form Styles */
+.form-card {
+  background: #ffffff;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-color);
+  box-shadow: 0 10px 25px -5px rgb(0 0 0 / 0.05);
+  padding: 2.5rem;
+}
