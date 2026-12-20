@@ -12,6 +12,14 @@
 </div>
 {% endblock %}
 
+{% block nav-global %}
+<div class="admin-quick-nav">
+  <a href="{% url 'manage_contests' %}">Coordinator Contest Manager</a>
+  <a href="{% url 'contests' %}">Contests Page</a>
+  <a href="{% url 'dashboard' %}">Club Dashboard</a>
+</div>
+{% endblock %}
+
 {% block extrahead %}
 {{ block.super }}
 <link rel="stylesheet" href="{% static 'registration/admin_modern.css' %}">

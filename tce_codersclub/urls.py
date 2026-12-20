@@ -20,6 +20,41 @@ urlpatterns = [
     path('', event_views.home, name='home'),
     path('events/', event_views.events, name='events'),
     path('contests/', event_views.contests, name='contests'),
+    path('manage/contests/', event_views.manage_contests, name='manage_contests'),
+    path('manage/contests/create/', event_views.contest_create, name='contest_create'),
+    path('manage/contests/<int:pk>/edit/', event_views.contest_edit, name='contest_edit'),
+    path('manage/contests/<int:pk>/delete/', event_views.contest_delete, name='contest_delete'),
+    path('manage/contests/<int:pk>/participants/', event_views.contest_participants, name='contest_participants'),
+    path(
+        'manage/contests/<int:pk>/participants/<int:reg_id>/toggle-attendance/',
+        event_views.toggle_participant_attendance,
+        name='toggle_participant_attendance',
+    ),
+    path(
+        'manage/contests/<int:pk>/participants/export/',
+        event_views.export_contest_participants_csv,
+        name='export_contest_participants_csv',
+    ),
+    path(
+        'manage/contests/<int:contest_id>/problems/',
+        event_views.manage_contest_problems,
+        name='manage_contest_problems',
+    ),
+    path(
+        'manage/contests/<int:contest_id>/problems/add/',
+        event_views.problem_create,
+        name='problem_create',
+    ),
+    path(
+        'manage/contests/<int:contest_id>/problems/<int:problem_id>/edit/',
+        event_views.problem_edit,
+        name='problem_edit',
+    ),
+    path(
+        'manage/contests/<int:contest_id>/problems/<int:problem_id>/delete/',
+        event_views.problem_delete,
+        name='problem_delete',
+    ),
     path('admin/', admin.site.urls),
 
     # Student Dashboard

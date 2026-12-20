@@ -44,7 +44,15 @@ class Registration(models.Model):
     Feedback = models.TextField(null=True, blank=True)
     Suggestions = models.CharField(max_length=500, null=True, blank=True, verbose_name="Key takeaways or suggestions")
     problem_solved = models.IntegerField(null=True, blank=True, verbose_name="No of Problems Attempted")
-    contest_link = models.URLField(max_length=200, default='https://www.hackerrank.com/ctrl-alt-code')
+    contest_link = models.URLField(max_length=200, blank=True, default='https://www.hackerrank.com/ctrl-alt-code')
+    contest = models.ForeignKey(
+        'event.Contest',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='registrations',
+        help_text='Linked coding contest when registered for a contest'
+    )
 
     class Meta:
         ordering = ('-id',)

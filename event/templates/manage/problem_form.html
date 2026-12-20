@@ -1,0 +1,131 @@
+{% extends "registration/base.html" %}
+
+{% block content %}
+<div class="mb-3">
+  <nav aria-label="Breadcrumb">
+    <ol class="breadcrumb small mb-0">
+      <li class="breadcrumb-item"><a href="{% url 'dashboard' %}">Dashboard</a></li>
+      <li class="breadcrumb-item"><a href="{% url 'manage_contests' %}">Manage Contests</a></li>
+      <li class="breadcrumb-item"><a href="{% url 'manage_contest_problems' contest.pk %}">{{ contest.Contest_Name }} Problems</a></li>
+      <li class="breadcrumb-item active" aria-current="page">{% if is_edit %}Edit Problem{% else %}Add Problem{% endif %}</li>
+    </ol>
+  </nav>
+</div>
+
+<div class="row justify-content-center">
+  <div class="col-lg-10">
+    <div class="card card-modern p-4 p-md-5">
+      <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 pb-3 mb-4 border-bottom">
+        <div>
+          <h1 class="h3 mb-1">{% if is_edit %}Edit Problem: {{ problem.title }}{% else %}Add Coding Problem{% endif %}</h1>
+          <p class="text-muted small mb-0">Contest: <strong>{{ contest.Contest_Name }}</strong></p>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+          {% if is_edit %}
+            <a href="{% url 'admin:event_problem_change' problem.pk %}" class="btn btn-sm btn-outline-dark" target="_blank" rel="noopener">
+              <i class="bi bi-shield-lock me-1" aria-hidden="true"></i>Test Cases in Admin
+            </a>
+          {% endif %}
+          <a href="{% url 'manage_contest_problems' contest.pk %}" class="btn btn-sm btn-outline-secondary">
+            <i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Back to Problems
+          </a>
+        </div>
+      </div>
+
+      {% include "manage/_form_errors.html" %}
+
+      <form method="post" id="problemManageForm" novalidate>
+        {% csrf_token %}
+
+        <!-- Section 1: Metadata & Limits -->
+        <h2 class="h5 mb-3">Problem Metadata &amp; Judge Limits</h2>
+        <div class="row g-3 mb-4">
+          <div class="col-md-2">
+            <label for="{{ form.order.id_for_label }}" class="form-label fw-semibold">{{ form.order.label }} <span class="text-danger">*</span></label>
+            {{ form.order }}
+            {% for error in form.order.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+          </div>
+          <div class="col-md-6">
+            <label for="{{ form.title.id_for_label }}" class="form-label fw-semibold">{{ form.title.label }} <span class="text-danger">*</span></label>
+            {{ form.title }}
+            {% for error in form.title.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+          </div>
+          <div class="col-md-4">
+            <label for="{{ form.difficulty.id_for_label }}" class="form-label fw-semibold">{{ form.difficulty.label }}</label>
+            {{ form.difficulty }}
+            {% for error in form.difficulty.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+          </div>
+
+          <div class="col-md-6">
+            <label for="{{ form.slug.id_for_label }}" class="form-label fw-semibold">{{ form.slug.label }}</label>
+            {{ form.slug }}
+            <div class="form-text">{{ form.slug.help_text }}</div>
+            {% for error in form.slug.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+          </div>
+          <div class="col-md-3">
+            <label for="{{ form.time_limit_ms.id_for_label }}" class="form-label fw-semibold">{{ form.time_limit_ms.label }}</label>
+            {{ form.time_limit_ms }}
+            {% for error in form.time_limit_ms.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+          </div>
+          <div class="col-md-3">
+            <label for="{{ form.memory_limit_mb.id_for_label }}" class="form-label fw-semibold">{{ form.memory_limit_mb.label }}</label>
+            {{ form.memory_limit_mb }}
+            {% for error in form.memory_limit_mb.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+          </div>
+        </div>
+
+        <!-- Section 2: Problem Statement -->
+        <h2 class="h5 mb-3 pt-3 border-top">Problem Statement</h2>
+        <div class="row g-3 mb-4">
+          <div class="col-12">
+            <label for="{{ form.description.id_for_label }}" class="form-label fw-semibold">{{ form.description.label }} <span class="text-danger">*</span></label>
+            <div>{{ form.description }}</div>
+            {% for error in form.description.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+          </div>
+        </div>
+
+        <!-- Section 3: Formats, Constraints & Explanations -->
+        <h2 class="h5 mb-3 pt-3 border-top">Formats, Constraints &amp; Explanation</h2>
+        <div class="row g-3 mb-4">
+          <div class="col-md-6">
+            <label for="{{ form.input_format.id_for_label }}" class="form-label fw-semibold">{{ form.input_format.label }}</label>
+            {{ form.input_format }}
+            {% for error in form.input_format.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+          </div>
+          <div class="col-md-6">
+            <label for="{{ form.output_format.id_for_label }}" class="form-label fw-semibold">{{ form.output_format.label }}</label>
+            {{ form.output_format }}
+            {% for error in form.output_format.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+          </div>
+          <div class="col-md-6">
+            <label for="{{ form.constraints.id_for_label }}" class="form-label fw-semibold">{{ form.constraints.label }}</label>
+            {{ form.constraints }}
+            {% for error in form.constraints.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+          </div>
+          <div class="col-md-6">
+            <label for="{{ form.explanation.id_for_label }}" class="form-label fw-semibold">{{ form.explanation.label }}</label>
+            {{ form.explanation }}
+            {% for error in form.explanation.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+          </div>
+        </div>
+
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-3 border-top">
+          <a href="{% url 'manage_contest_problems' contest.pk %}" class="btn btn-outline-secondary">Cancel</a>
+          <button type="submit" id="saveProblemBtn" class="btn btn-tce px-4">
+            {% if is_edit %}Save Changes{% else %}Add Problem{% endif %}
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+{{ form.media }}
+{% if is_edit %}
+  {% include "manage/_unsaved_guard_script.html" with form_id="problemManageForm" submit_btn_id="saveProblemBtn" loading_text="Saving…" %}
+{% else %}
+  {% include "manage/_unsaved_guard_script.html" with form_id="problemManageForm" submit_btn_id="saveProblemBtn" loading_text="Adding…" %}
+{% endif %}
+{% endblock %}

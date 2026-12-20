@@ -1,0 +1,178 @@
+{% extends "registration/base.html" %}
+
+{% block content %}
+<div class="mb-3">
+  <nav aria-label="Breadcrumb">
+    <ol class="breadcrumb small mb-0">
+      <li class="breadcrumb-item"><a href="{% url 'dashboard' %}">Dashboard</a></li>
+      <li class="breadcrumb-item"><a href="{% url 'manage_contests' %}">Manage Contests</a></li>
+      <li class="breadcrumb-item active" aria-current="page">{{ contest.Contest_Name }} Problems</li>
+    </ol>
+  </nav>
+</div>
+
+<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
+  <div>
+    <div class="d-flex align-items-center gap-2 mb-1">
+      <h1 class="h2 mb-0">{{ contest.Contest_Name }} — Problems</h1>
+      {% if contest.status_label == 'Closed' or contest.status_label == 'Ended' %}
+        <span class="badge-closed">{{ contest.status_label }}</span>
+      {% else %}
+        <span class="badge-open">{{ contest.status_label }}</span>
+      {% endif %}
+    </div>
+    <p class="text-muted small mb-0">Add, edit, and organize coding problems with descriptions, formats, constraints, and explanations.</p>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    <a href="{% url 'contest_edit' contest.pk %}" class="btn btn-outline-secondary">
+      <i class="bi bi-sliders me-1" aria-hidden="true"></i>Contest Settings
+    </a>
+    <a href="{% url 'contest_participants' contest.pk %}" class="btn btn-outline-dark">
+      <i class="bi bi-people me-1" aria-hidden="true"></i>Participants
+    </a>
+    <a href="{% url 'problem_create' contest.pk %}" class="btn btn-tce">
+      <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Add Problem
+    </a>
+  </div>
+</div>
+
+<!-- Summary Strip -->
+<div class="manage-summary-strip p-3 mb-4">
+  <div class="row g-3 text-center text-md-start">
+    <div class="col-4">
+      <div class="small text-muted fw-semibold">Total Problems</div>
+      <div class="fs-4 fw-bold text-dark tabular-nums">{{ total_problems }}</div>
+    </div>
+    <div class="col-4">
+      <div class="small text-muted fw-semibold">Total Test Cases</div>
+      <div class="fs-4 fw-bold text-dark tabular-nums">{{ total_test_cases }}</div>
+    </div>
+    <div class="col-4">
+      <div class="small text-muted fw-semibold">Total Marks</div>
+      <div class="fs-4 fw-bold text-success tabular-nums">{{ total_marks }}</div>
+    </div>
+  </div>
+</div>
+
+<!-- Filter & Search -->
+<div class="card card-modern mb-4">
+  <div class="card-body p-3">
+    <form method="get" class="row g-2 align-items-center">
+      <div class="col-md-5">
+        <label for="problemSearch" class="visually-hidden">Search problems</label>
+        <div class="input-group">
+          <span class="input-group-text bg-white"><i class="bi bi-search text-muted" aria-hidden="true"></i></span>
+          <input
+            id="problemSearch"
+            type="search"
+            name="q"
+            value="{{ search_query }}"
+            class="form-control"
+            placeholder="Search by problem title, slug, or statement…"
+          >
+        </div>
+      </div>
+      <div class="col-md-3">
+        <label for="difficultyFilter" class="visually-hidden">Filter by difficulty</label>
+        <select id="difficultyFilter" name="difficulty" class="form-select">
+          <option value="all" {% if difficulty_filter == 'all' %}selected{% endif %}>All Difficulties</option>
+          <option value="easy" {% if difficulty_filter == 'easy' %}selected{% endif %}>Easy</option>
+          <option value="medium" {% if difficulty_filter == 'medium' %}selected{% endif %}>Medium</option>
+          <option value="hard" {% if difficulty_filter == 'hard' %}selected{% endif %}>Hard</option>
+        </select>
+      </div>
+      <div class="col-md-4 d-flex gap-2">
+        <button type="submit" class="btn btn-dark">Apply Filter</button>
+        {% if search_query or difficulty_filter != 'all' %}
+          <a href="{% url 'manage_contest_problems' contest.pk %}" class="btn btn-outline-secondary">Reset</a>
+        {% endif %}
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Problems Table -->
+<div class="card card-modern">
+  <div class="card-body p-0">
+    {% if problems %}
+      <div class="table-responsive">
+        <table class="table table-hover manage-table mb-0">
+          <thead class="table-light">
+            <tr>
+              <th scope="col" class="ps-4">Order</th>
+              <th scope="col">Problem</th>
+              <th scope="col">Difficulty</th>
+              <th scope="col">Limits</th>
+              <th scope="col">Test Cases</th>
+              <th scope="col">Marks</th>
+              <th scope="col" class="text-end pe-4">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for problem in problems %}
+            <tr>
+              <td class="ps-4 font-monospace tabular-nums fw-bold text-muted">#{{ problem.order }}</td>
+              <td>
+                <div class="fw-bold text-dark">{{ problem.title }}</div>
+                <div class="small text-muted font-monospace">{{ problem.slug }}</div>
+              </td>
+              <td>
+                {% if problem.difficulty == 'easy' %}
+                  <span class="badge-difficulty-easy">Easy</span>
+                {% elif problem.difficulty == 'hard' %}
+                  <span class="badge-difficulty-hard">Hard</span>
+                {% else %}
+                  <span class="badge-difficulty-medium">Medium</span>
+                {% endif %}
+              </td>
+              <td class="small tabular-nums">
+                <div>{{ problem.time_limit_ms }} ms</div>
+                <div class="text-muted">{{ problem.memory_limit_mb }} MB</div>
+              </td>
+              <td class="small tabular-nums">
+                <div><span class="fw-semibold">{{ problem.pub_cases }}</span> public (max {{ max_public }})</div>
+                <div class="text-muted"><span class="fw-semibold">{{ problem.hid_cases }}</span> hidden (max {{ max_hidden }})</div>
+              </td>
+              <td class="fw-bold tabular-nums text-dark">{{ problem.sum_marks }}</td>
+              <td class="text-end pe-4">
+                <div class="d-inline-flex gap-1">
+                  <a
+                    href="{% url 'problem_edit' contest.pk problem.pk %}"
+                    class="btn btn-sm btn-outline-primary"
+                    aria-label="Edit {{ problem.title }}"
+                    title="Edit Problem"
+                  >
+                    <i class="bi bi-pencil-square" aria-hidden="true"></i> Edit
+                  </a>
+                  <a
+                    href="{% url 'problem_delete' contest.pk problem.pk %}"
+                    class="btn btn-sm btn-outline-danger"
+                    aria-label="Delete {{ problem.title }}"
+                    title="Delete Problem"
+                  >
+                    <i class="bi bi-trash" aria-hidden="true"></i>
+                  </a>
+                </div>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="p-5 text-center text-muted">
+        <i class="bi bi-code-square fs-1 opacity-50 d-block mb-2" aria-hidden="true"></i>
+        <h2 class="h5 text-dark mb-1">No Problems Added Yet</h2>
+        <p class="small mb-3">
+          {% if search_query or difficulty_filter != 'all' %}
+            No problems match your current search or difficulty filter.
+          {% else %}
+            Add coding problems to {{ contest.Contest_Name }} with statements, I/O formats, constraints, and explanations.
+          {% endif %}
+        </p>
+        <a href="{% url 'problem_create' contest.pk %}" class="btn btn-tce btn-sm">Add Problem</a>
+      </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

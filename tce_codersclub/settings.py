@@ -203,5 +203,10 @@ COLLEGE_EMAIL_DOMAINS = [
     d.strip().lower() for d in os.environ.get('COLLEGE_EMAIL_DOMAINS', 'student.tce.edu,tce.edu').split(',') if d.strip()
 ]
 
+# Contest problem test case limits (up to 3 public + 7 hidden = 10 total per problem)
+MAX_TEST_CASES_PER_PROBLEM = int(os.environ.get('MAX_TEST_CASES_PER_PROBLEM', '10'))
+MAX_PUBLIC_TEST_CASES_PER_PROBLEM = int(os.environ.get('MAX_PUBLIC_TEST_CASES_PER_PROBLEM', '3'))
+MAX_HIDDEN_TEST_CASES_PER_PROBLEM = int(os.environ.get('MAX_HIDDEN_TEST_CASES_PER_PROBLEM', '7'))
+
 # Default primary key field type
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'

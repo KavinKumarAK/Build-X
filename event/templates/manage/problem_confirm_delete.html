@@ -1,0 +1,50 @@
+{% extends "registration/base.html" %}
+
+{% block content %}
+<div class="mb-3">
+  <nav aria-label="Breadcrumb">
+    <ol class="breadcrumb small mb-0">
+      <li class="breadcrumb-item"><a href="{% url 'dashboard' %}">Dashboard</a></li>
+      <li class="breadcrumb-item"><a href="{% url 'manage_contests' %}">Manage Contests</a></li>
+      <li class="breadcrumb-item"><a href="{% url 'manage_contest_problems' contest.pk %}">{{ contest.Contest_Name }} Problems</a></li>
+      <li class="breadcrumb-item active" aria-current="page">Delete Problem</li>
+    </ol>
+  </nav>
+</div>
+
+<div class="row justify-content-center">
+  <div class="col-md-8 col-lg-6">
+    <div class="card card-modern p-4 p-md-5 border-danger-subtle">
+      <div class="d-flex align-items-center gap-3 mb-3">
+        <div class="rounded-circle bg-danger-subtle text-danger d-flex align-items-center justify-content-center flex-shrink-0" style="width: 48px; height: 48px;">
+          <i class="bi bi-exclamation-triangle-fill fs-4" aria-hidden="true"></i>
+        </div>
+        <div>
+          <h1 class="h4 mb-0">Delete Problem</h1>
+          <p class="text-muted small mb-0">Remove this coding problem from {{ contest.Contest_Name }}.</p>
+        </div>
+      </div>
+
+      <div class="bg-light border rounded p-3 mb-3">
+        <div class="fw-bold text-dark">#{{ problem.order }} &middot; {{ problem.title }}</div>
+        <div class="small text-muted tabular-nums mt-1">
+          Difficulty: {{ problem.get_difficulty_display }} &middot; Limits: {{ problem.time_limit_ms }} ms / {{ problem.memory_limit_mb }} MB
+        </div>
+        <div class="small text-muted tabular-nums mt-1">
+          Attached Test Cases: <strong>{{ test_case_count }}</strong> &middot; Submissions: <strong>{{ submission_count }}</strong>
+        </div>
+      </div>
+
+      <p class="small text-muted mb-4">
+        Deleting this problem will permanently delete its attached test cases and submissions.
+      </p>
+
+      <form method="post" class="d-flex justify-content-end gap-2">
+        {% csrf_token %}
+        <a href="{% url 'manage_contest_problems' contest.pk %}" class="btn btn-outline-secondary">Cancel</a>
+        <button type="submit" class="btn btn-danger">Delete Problem</button>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

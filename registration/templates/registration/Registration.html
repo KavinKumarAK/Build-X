@@ -14,6 +14,15 @@
           <i class="bi bi-info-circle me-1"></i>Logged in as <strong>{{ user.username }}</strong>. Basic information has been pre-filled.
         </div>
         {% endif %}
+        {% if selected_contest %}
+        <div class="alert alert-light border small text-dark mt-2 mb-0">
+          <div class="fw-bold">{{ selected_contest.Contest_Name }}</div>
+          <div class="text-muted tabular-nums">
+            Scheduled: {{ selected_contest.effective_start|date:"M d, Y h:i A" }}
+            {% if selected_contest.registration_deadline %} &middot; Register by {{ selected_contest.registration_deadline|date:"M d, Y h:i A" }}{% endif %}
+          </div>
+        </div>
+        {% endif %}
       </div>
 
       <form method="POST">
@@ -29,4 +38,26 @@
     </div>
   </div>
 </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  (function () {
+    const contestSelect = document.getElementById('id_contest');
+    const eventNameInput = document.getElementById('id_Event_Name');
+    if (!contestSelect || !eventNameInput) return;
+
+    function syncContestName() {
+      const option = contestSelect.options[contestSelect.selectedIndex];
+      if (contestSelect.value && option) {
+        eventNameInput.value = option.text.trim();
+      }
+    }
+
+    contestSelect.addEventListener('change', syncContestName);
+    if (contestSelect.value && !eventNameInput.value) {
+      syncContestName();
+    }
+  })();
+</script>
 {% endblock %}

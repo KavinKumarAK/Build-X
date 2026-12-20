@@ -31,7 +31,7 @@ from pypdf import PdfReader, PdfWriter
 
 from event.models import Contest, Event
 from .models import Registration, Certification
-from .forms import SignUpForm, eventRegistrationUpdateForm, contestRegistrationUpdateForm
+from .forms import SignUpForm, ContestRegistrationForm, eventRegistrationUpdateForm, contestRegistrationUpdateForm
 
 
 def home(request):
@@ -87,8 +87,11 @@ def student_dashboard(request):
     upcoming_contests = Contest.objects.filter(Contest_State=True).order_by('Contest_Date')
     upcoming_events = Event.objects.filter(Event_State=True).order_by('Event_Date')
 
-    # Registered event names for quick status badge
+    # Registered event names and contest IDs for quick status badge
     registered_event_names = set(user_registrations.values_list('Event_Name', flat=True))
+    registered_contest_ids = set(
+        user_registrations.exclude(contest__isnull=True).values_list('contest_id', flat=True)
+    )
 
     # Eligible certificates (Attendance is True)
     eligible_certs = user_registrations.filter(Attendance=True)
@@ -102,9 +105,16 @@ def student_dashboard(request):
         'upcoming_contests': upcoming_contests,
         'upcoming_events': upcoming_events,
         'registered_event_names': registered_event_names,
+        'registered_contest_ids': registered_contest_ids,
         'eligible_certs': eligible_certs,
         'pending_feedback': pending_feedback,
     }
+    if request.user.is_staff:
+        context.update({
+            'managed_contests_count': Contest.objects.count(),
+            'active_contests_count': Contest.objects.filter(Contest_State=True).count(),
+            'total_contest_registrations': Registration.objects.filter(contest__isnull=False).count(),
+        })
     return render(request, 'registration/dashboard.html', context)
 
 
@@ -157,8 +167,8 @@ class EventRegistration(CreateView):
 
 class ContestRegistration(CreateView):
     model = Registration
+    form_class = ContestRegistrationForm
     template_name = 'registration/Registration.html'
-    fields = ['Name', 'Reg_No', 'Email_id', 'Phone_No', 'Hacker_Rank_Username', 'Department', 'Event_Name']
     success_url = '/dashboard/'
 
     def get_initial(self):
@@ -168,17 +178,41 @@ class ContestRegistration(CreateView):
             initial['Name'] = f"{u.first_name} {u.last_name}".strip() or u.username
             initial['Email_id'] = u.email
             initial['Reg_No'] = extract_reg_no(u.username)
+        contest_id = self.request.GET.get('contest')
+        if contest_id and contest_id.isdigit():
+            contest = Contest.objects.filter(pk=int(contest_id), Contest_State=True).first()
+            if contest:
+                initial['contest'] = contest
+                initial['Event_Name'] = contest.Contest_Name
         return initial
 
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        contest_id = self.request.GET.get('contest')
+        if contest_id and contest_id.isdigit():
+            context['selected_contest'] = Contest.objects.filter(pk=int(contest_id)).first()
+        return context
+
     def form_valid(self, form):
-        reg_no = form.cleaned_data.get('Reg_No', '').strip().upper()
-        event_name = form.cleaned_data.get('Event_Name')
-        # Check duplicate
-        if Registration.objects.filter(Reg_No__iexact=reg_no, Event_Name=event_name).exists():
+        from django.db.models import Q
+
+        reg_no = (form.cleaned_data.get('Reg_No') or '').strip().upper()
+        contest = form.cleaned_data.get('contest')
+        event_name = (form.cleaned_data.get('Event_Name') or '').strip()
+
+        dup_filter = Q(Event_Name__iexact=event_name)
+        if contest:
+            dup_filter |= Q(contest=contest)
+
+        if Registration.objects.filter(Reg_No__iexact=reg_no).filter(dup_filter).exists():
             messages.warning(self.request, f'You are already registered for {event_name}!')
             return redirect('dashboard' if self.request.user.is_authenticated else 'home')
 
         form.instance.Reg_No = reg_no
+        form.instance.contest = contest
+        form.instance.Event_Name = event_name
+        if contest:
+            form.instance.contest_link = contest.Contest_Link or ''
         form.instance.Certificate_No = generate_unique_cert_no(reg_no, event_name)
         messages.success(self.request, f'Thank you for registering for {event_name}! Good luck on the contest.')
         return super().form_valid(form)
@@ -451,16 +485,18 @@ def verify_certificate_search(request):
     return render(request, 'registration/verify_certificate.html', {'title': 'Verify Certificate', 'search_mode': True})
 
 
-@staff_member_required
-def export_registrations_csv(request):
-    """Export registrations to sanitized CSV for organizers."""
-    event_name = request.GET.get('event_name', '')
-    queryset = Registration.objects.all()
-    if event_name:
-        queryset = queryset.filter(Event_Name=event_name)
+def _sanitize_csv_cell(val):
+    """Neutralize spreadsheet formula prefixes (=, +, -, @) in exported CSV cells."""
+    s = str(val or '')
+    if s and s[0] in ('=', '+', '-', '@'):
+        return "'" + s
+    return s
 
+
+def build_registrations_csv_response(queryset, filename):
+    """Stream registration records as a formula-safe CSV download."""
     response = HttpResponse(content_type='text/csv')
-    response['Content-Disposition'] = f'attachment; filename="registrations_{timezone.now().strftime("%Y%m%d_%H%M%S")}.csv"'
+    response['Content-Disposition'] = f'attachment; filename="{filename}"'
 
     writer = csv.writer(response)
     writer.writerow([
@@ -470,28 +506,34 @@ def export_registrations_csv(request):
     ])
 
     for r in queryset:
-        def sanitize(val):
-            s = str(val or '')
-            if s and s[0] in ('=', '+', '-', '@'):
-                return "'" + s
-            return s
-
         writer.writerow([
-            sanitize(r.Certificate_No),
-            sanitize(r.Name),
-            sanitize(r.Reg_No),
-            sanitize(r.Department),
-            sanitize(r.Email_id),
-            sanitize(r.Phone_No),
-            sanitize(r.Hacker_Rank_Username),
-            sanitize(r.Event_Name),
+            _sanitize_csv_cell(r.Certificate_No),
+            _sanitize_csv_cell(r.Name),
+            _sanitize_csv_cell(r.Reg_No),
+            _sanitize_csv_cell(r.Department),
+            _sanitize_csv_cell(r.Email_id),
+            _sanitize_csv_cell(r.Phone_No),
+            _sanitize_csv_cell(r.Hacker_Rank_Username),
+            _sanitize_csv_cell(r.Event_Name),
             'Yes' if r.Attendance else 'No',
             r.problem_solved if r.problem_solved is not None else '',
-            sanitize(r.Feedback),
-            sanitize(r.Suggestions),
+            _sanitize_csv_cell(r.Feedback),
+            _sanitize_csv_cell(r.Suggestions),
         ])
 
     return response
+
+
+@staff_member_required
+def export_registrations_csv(request):
+    """Export registrations to sanitized CSV for organizers."""
+    event_name = request.GET.get('event_name', '')
+    queryset = Registration.objects.all()
+    if event_name:
+        queryset = queryset.filter(Event_Name=event_name)
+
+    filename = f"registrations_{timezone.now().strftime('%Y%m%d_%H%M%S')}.csv"
+    return build_registrations_csv_response(queryset, filename)
 
 
 def error_404(request, exception=None):

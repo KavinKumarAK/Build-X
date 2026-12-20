@@ -22,7 +22,7 @@ def send_contest_email(sender, instance, created, **kwargs):
                 {
                     'name': instance.Name,
                     'cname': instance.Event_Name,
-                    'link': instance.contest_link,
+                    'link': instance.contest_link or '/contests/',
                 }
             )
             mail = EmailMessage(
@@ -48,7 +48,7 @@ def send_new_contest_email(sender, instance, created, **kwargs):
                     'new_contest_mail.html',
                     {
                         'cname': instance.Contest_Name,
-                        'link': instance.Contest_Link,
+                        'link': instance.Contest_Link or '/contests/',
                         'date': instance.Contest_Date,
                     }
                 )

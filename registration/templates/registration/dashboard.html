@@ -26,6 +26,26 @@
     </div>
   </div>
 
+  <!-- Coordinator Contest Management Controls (Staff / Admin) -->
+  {% if user.is_staff %}
+  <div class="col-12">
+    <div class="card card-modern border-dark-subtle">
+      <div class="card-body p-3 p-md-4 d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
+        <div>
+          <h3 class="h5 mb-1 text-dark"><i class="bi bi-sliders text-danger me-2" aria-hidden="true"></i>Coordinator Contest Management</h3>
+          <p class="small text-muted mb-0 tabular-nums">
+            {{ managed_contests_count }} total contests &middot; {{ active_contests_count }} active &middot; {{ total_contest_registrations }} linked participant registrations
+          </p>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+          <a href="{% url 'manage_contests' %}" class="btn btn-dark btn-sm"><i class="bi bi-list-task me-1" aria-hidden="true"></i>Manage Contests</a>
+          <a href="{% url 'contest_create' %}" class="btn btn-tce btn-sm"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Create Contest</a>
+        </div>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
   <!-- Summary Statistics -->
   <div class="col-sm-6 col-lg-3">
     <div class="stat-card">
@@ -197,17 +217,23 @@
           <div class="border rounded p-3 mb-2 bg-light">
             <div class="d-flex justify-content-between align-items-start mb-1">
               <h6 class="mb-0 fw-bold text-dark">{{ contest.Contest_Name }}</h6>
-              <span class="badge badge-open">Active</span>
+              <span class="badge {% if contest.status_label != 'Ended' and contest.status_label != 'Closed' %}badge-open{% else %}badge-closed{% endif %}">{{ contest.status_label }}</span>
             </div>
-            <p class="small text-muted mb-2"><i class="bi bi-clock me-1"></i>{{ contest.Contest_Date|date:"M d, Y" }} at {{ contest.Contest_Date|time:"h:i A" }}</p>
-            <div class="d-flex gap-2">
+            <p class="small text-muted mb-2 tabular-nums"><i class="bi bi-clock me-1" aria-hidden="true"></i>{{ contest.effective_start|date:"M d, Y" }} at {{ contest.effective_start|time:"h:i A" }}</p>
+            <div class="d-flex flex-wrap gap-2">
+              {% if contest.Contest_Link %}
               <a href="{{ contest.Contest_Link }}" class="btn btn-sm btn-dark" target="_blank" rel="noopener">
-                <i class="bi bi-box-arrow-up-right me-1"></i>HackerRank
+                <i class="bi bi-box-arrow-up-right me-1" aria-hidden="true"></i>{% if contest.is_internal %}Contest Link{% else %}HackerRank{% endif %}
               </a>
-              {% if contest.Contest_Name not in registered_event_names %}
-              <a href="{% url 'Contest_Registration' %}" class="btn btn-sm btn-tce">Register</a>
+              {% endif %}
+              {% if contest.id not in registered_contest_ids and contest.Contest_Name not in registered_event_names %}
+                {% if contest.is_registration_open %}
+                  <a href="{% url 'Contest_Registration' %}?contest={{ contest.id }}" class="btn btn-sm btn-tce">Register</a>
+                {% else %}
+                  <span class="btn btn-sm btn-outline-secondary disabled">Closed</span>
+                {% endif %}
               {% else %}
-              <span class="btn btn-sm btn-outline-success disabled"><i class="bi bi-check2"></i> Registered</span>
+              <span class="btn btn-sm btn-outline-success disabled"><i class="bi bi-check2" aria-hidden="true"></i> Registered</span>
               {% endif %}
             </div>
           </div>

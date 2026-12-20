@@ -3,7 +3,78 @@ from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
 from django.conf import settings
+from django.utils import timezone
+from event.models import Contest
 from .models import Registration
+
+
+class ContestRegistrationForm(forms.ModelForm):
+    contest = forms.ModelChoiceField(
+        queryset=Contest.objects.filter(Contest_State=True).order_by('-Contest_Date'),
+        required=False,
+        empty_label="Select an active contest…",
+        label="Contest",
+        widget=forms.Select(attrs={'class': 'form-select'}),
+    )
+    Event_Name = forms.CharField(
+        max_length=150,
+        required=False,
+        label="Contest Name (if not listed above)",
+        widget=forms.TextInput(attrs={
+            'class': 'form-control',
+            'placeholder': 'e.g., Ctrl-Alt-Code…',
+        }),
+    )
+
+    class Meta:
+        model = Registration
+        fields = [
+            'contest',
+            'Name',
+            'Reg_No',
+            'Email_id',
+            'Phone_No',
+            'Hacker_Rank_Username',
+            'Department',
+            'Event_Name',
+        ]
+        widgets = {
+            'Name': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Full Name…'}),
+            'Reg_No': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'e.g., 22C101…'}),
+            'Email_id': forms.EmailInput(attrs={'class': 'form-control', 'placeholder': 'name@student.tce.edu…'}),
+            'Phone_No': forms.TextInput(attrs={'class': 'form-control', 'placeholder': '10-digit phone number…'}),
+            'Hacker_Rank_Username': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Optional for built-in contests…'}),
+            'Department': forms.Select(attrs={'class': 'form-select'}),
+        }
+
+    def clean(self):
+        cleaned_data = super().clean()
+        contest = cleaned_data.get('contest')
+        event_name = (cleaned_data.get('Event_Name') or '').strip()
+
+        if contest:
+            cleaned_data['Event_Name'] = contest.Contest_Name
+        elif event_name:
+            matched_contest = Contest.objects.filter(Contest_Name__iexact=event_name).first()
+            if matched_contest:
+                contest = matched_contest
+                cleaned_data['contest'] = matched_contest
+                cleaned_data['Event_Name'] = matched_contest.Contest_Name
+        else:
+            raise ValidationError("Please select a contest to register for.")
+
+        if contest:
+            now = timezone.now()
+            if not contest.Contest_State:
+                raise ValidationError(f"Registration for {contest.Contest_Name} is currently closed.")
+            if contest.registration_deadline and now > contest.registration_deadline:
+                raise ValidationError(f"The registration deadline for {contest.Contest_Name} has passed.")
+            if contest.end_time and now > contest.end_time:
+                raise ValidationError(f"{contest.Contest_Name} has already ended.")
+            if contest.max_participants is not None and contest.registrations.count() >= contest.max_participants:
+                raise ValidationError(f"{contest.Contest_Name} has reached its maximum participant capacity.")
+
+        return cleaned_data
 
 
 class eventRegistrationUpdateForm(forms.ModelForm):

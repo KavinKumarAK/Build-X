@@ -26,10 +26,13 @@ def assign_cert_ids(modeladmin, request, queryset):
 class RegistrationsAdmin(ImportExportModelAdmin):
     list_display = (
         'Certificate_No', 'Name', 'Reg_No', 'Department',
-        'Event_Name', 'Attendance', 'problem_solved', 'certificate_link'
+        'contest', 'Event_Name', 'Attendance', 'problem_solved', 'certificate_link'
     )
-    list_filter = ('Event_Name', 'Attendance', 'Department')
-    search_fields = ('Name', 'Reg_No', 'Email_id', 'Certificate_No', 'Hacker_Rank_Username')
+    list_filter = ('contest', 'Event_Name', 'Attendance', 'Department')
+    search_fields = ('Name', 'Reg_No', 'Email_id', 'Certificate_No', 'Hacker_Rank_Username', 'contest__Contest_Name')
+    list_select_related = ('contest',)
+    autocomplete_fields = ('contest',)
+    list_per_page = 50
     actions = [mark_attended, assign_cert_ids]
     list_editable = ('Attendance',)
 

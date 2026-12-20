@@ -1,0 +1,49 @@
+{% extends "registration/base.html" %}
+
+{% block content %}
+<div class="mb-3">
+  <nav aria-label="Breadcrumb">
+    <ol class="breadcrumb small mb-0">
+      <li class="breadcrumb-item"><a href="{% url 'dashboard' %}">Dashboard</a></li>
+      <li class="breadcrumb-item"><a href="{% url 'manage_contests' %}">Manage Contests</a></li>
+      <li class="breadcrumb-item active" aria-current="page">Delete Contest</li>
+    </ol>
+  </nav>
+</div>
+
+<div class="row justify-content-center">
+  <div class="col-md-8 col-lg-6">
+    <div class="card card-modern p-4 p-md-5 border-danger-subtle">
+      <div class="d-flex align-items-center gap-3 mb-3">
+        <div class="rounded-circle bg-danger-subtle text-danger d-flex align-items-center justify-content-center flex-shrink-0" style="width: 48px; height: 48px;">
+          <i class="bi bi-exclamation-triangle-fill fs-4" aria-hidden="true"></i>
+        </div>
+        <div>
+          <h1 class="h4 mb-0">Delete Contest</h1>
+          <p class="text-muted small mb-0">This action removes the contest permanently.</p>
+        </div>
+      </div>
+
+      <div class="bg-light border rounded p-3 mb-3">
+        <div class="fw-bold text-dark">{{ contest.Contest_Name }}</div>
+        <div class="small text-muted tabular-nums mt-1">
+          Status: {{ contest.status_label }} &middot; Scheduled: {{ contest.effective_start|date:"M d, Y H:i" }}
+        </div>
+        <div class="small text-muted tabular-nums mt-1">
+          Linked Registrations: <strong>{{ linked_registrations_count }}</strong>
+        </div>
+      </div>
+
+      <p class="small text-muted mb-4">
+        Existing student registration records and any issued certificates will remain preserved in history, but the contest itself will no longer appear on the Contests page.
+      </p>
+
+      <form method="post" class="d-flex justify-content-end gap-2">
+        {% csrf_token %}
+        <a href="{% url 'manage_contests' %}" class="btn btn-outline-secondary">Cancel</a>
+        <button type="submit" class="btn btn-danger">Delete Contest</button>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,29 @@
+<script>
+  (function () {
+    const form = document.getElementById('{{ form_id }}');
+    const saveBtn = document.getElementById('{{ submit_btn_id }}');
+    if (!form) return;
+
+    let dirty = false;
+    let submitting = false;
+
+    form.addEventListener('input', function () { dirty = true; });
+    form.addEventListener('change', function () { dirty = true; });
+
+    form.addEventListener('submit', function () {
+      submitting = true;
+      dirty = false;
+      if (saveBtn) {
+        saveBtn.disabled = true;
+        saveBtn.textContent = '{{ loading_text|escapejs }}';
+      }
+    });
+
+    window.addEventListener('beforeunload', function (e) {
+      if (dirty && !submitting) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    });
+  })();
+</script>
