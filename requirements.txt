@@ -1,4 +1,4 @@
-# Modernized Dependencies for TCE Coders Club
+# Modernized Dependencies for Algo Geeks Club
 # Compatible with Python 3.11+ / Django 5.x / 4.2 LTS
 
 Django>=4.2,<6.0

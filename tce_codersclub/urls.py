@@ -11,9 +11,9 @@ from machina import urls as machina_urls
 from event import views as event_views
 from registration import views as registration_views
 
-admin.site.site_header = 'TCE Coders Club Dashboard'
+admin.site.site_header = 'Algo Geeks Club Dashboard'
 admin.site.index_title = 'Admin'
-admin.site.site_title = 'TCE Coders Club'
+admin.site.site_title = 'Algo Geeks Club'
 
 urlpatterns = [
     # Core pages
@@ -54,6 +54,31 @@ urlpatterns = [
         'manage/contests/<int:contest_id>/problems/<int:problem_id>/delete/',
         event_views.problem_delete,
         name='problem_delete',
+    ),
+    path(
+        'manage/contests/<int:contest_id>/problems/<int:problem_id>/preview/',
+        event_views.problem_preview,
+        name='problem_preview',
+    ),
+    path(
+        'manage/contests/<int:contest_id>/problems/<int:problem_id>/test-cases/',
+        event_views.manage_problem_test_cases,
+        name='manage_problem_test_cases',
+    ),
+    path(
+        'manage/contests/<int:contest_id>/problems/<int:problem_id>/test-cases/csv-sample/',
+        event_views.download_testcase_csv_sample,
+        name='download_testcase_csv_sample',
+    ),
+    path(
+        'manage/contests/<int:contest_id>/problems/<int:problem_id>/test-cases/<int:case_id>/edit/',
+        event_views.test_case_edit,
+        name='test_case_edit',
+    ),
+    path(
+        'manage/contests/<int:contest_id>/problems/<int:problem_id>/test-cases/<int:case_id>/delete/',
+        event_views.test_case_delete,
+        name='test_case_delete',
     ),
     path('admin/', admin.site.urls),
 

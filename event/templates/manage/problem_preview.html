@@ -1,0 +1,90 @@
+{% extends "registration/base.html" %}
+
+{% block content %}
+<div class="mb-3">
+  <nav aria-label="Breadcrumb">
+    <ol class="breadcrumb small mb-0">
+      <li class="breadcrumb-item"><a href="{% url 'dashboard' %}">Dashboard</a></li>
+      <li class="breadcrumb-item"><a href="{% url 'manage_contests' %}">Manage Contests</a></li>
+      <li class="breadcrumb-item"><a href="{% url 'manage_contest_problems' contest.pk %}">{{ contest.Contest_Name }} Problems</a></li>
+      <li class="breadcrumb-item active" aria-current="page">{{ problem.title }} Preview</li>
+    </ol>
+  </nav>
+</div>
+
+<div class="row justify-content-center">
+  <div class="col-lg-10">
+    <div class="card card-modern p-4 p-md-5">
+      <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 pb-3 mb-4 border-bottom">
+        <div>
+          <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+            <h1 class="h2 mb-0">{{ problem.order }}. {{ problem.title }}</h1>
+            {% if problem.difficulty == 'easy' %}
+              <span class="badge-difficulty-easy">Easy</span>
+            {% elif problem.difficulty == 'hard' %}
+              <span class="badge-difficulty-hard">Hard</span>
+            {% else %}
+              <span class="badge-difficulty-medium">Medium</span>
+            {% endif %}
+          </div>
+          <div class="small text-muted tabular-nums">
+            Time Limit: <strong>{{ problem.time_limit_ms }} ms</strong> &middot;
+            Memory Limit: <strong>{{ problem.memory_limit_mb }} MB</strong> &middot;
+            Total Marks: <strong>{{ total_marks }}</strong>
+          </div>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+          <a href="{% url 'manage_problem_test_cases' contest.pk problem.pk %}" class="btn btn-tce btn-sm">
+            <i class="bi bi-list-check me-1" aria-hidden="true"></i>Manage Test Cases
+          </a>
+          <a href="{% url 'problem_edit' contest.pk problem.pk %}" class="btn btn-outline-secondary btn-sm">Edit Problem</a>
+        </div>
+      </div>
+
+      <div class="mb-4">
+        <h2 class="h5 mb-2">Problem Statement</h2>
+        <div>{{ problem.description|safe }}</div>
+      </div>
+
+      {% if problem.input_format or problem.output_format %}
+        <div class="row g-3 mb-4">
+          {% if problem.input_format %}
+            <div class="col-md-6">
+              <h2 class="h6 text-muted">Input Format</h2>
+              <div class="bg-light border rounded p-3 small" style="white-space: pre-wrap;">{{ problem.input_format }}</div>
+            </div>
+          {% endif %}
+          {% if problem.output_format %}
+            <div class="col-md-6">
+              <h2 class="h6 text-muted">Output Format</h2>
+              <div class="bg-light border rounded p-3 small" style="white-space: pre-wrap;">{{ problem.output_format }}</div>
+            </div>
+          {% endif %}
+        </div>
+      {% endif %}
+
+      {% if problem.constraints %}
+        <div class="mb-4">
+          <h2 class="h6 text-muted">Constraints</h2>
+          <pre class="bg-light border rounded p-3 small font-monospace mb-0" style="white-space: pre-wrap;">{{ problem.constraints }}</pre>
+        </div>
+      {% endif %}
+
+      {% include "manage/_problem_statement_samples.html" with show_manage_samples_link=True %}
+
+      {% if problem.explanation %}
+        <div class="mt-4 pt-3 border-top">
+          <h2 class="h6 text-muted">Explanation</h2>
+          <div class="bg-light border rounded p-3 small" style="white-space: pre-wrap;">{{ problem.explanation }}</div>
+        </div>
+      {% endif %}
+
+      <div class="mt-4 pt-3 border-top">
+        <div class="small text-muted">
+          Evaluation breakdown: <strong>{{ public_samples|length }}</strong> public sample case(s) shown above &middot; <strong>{{ hidden_count }}</strong> hidden grading case(s) executed only on Run Test and Submit (never exposed to participants).
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

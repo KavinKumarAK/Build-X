@@ -23,9 +23,11 @@ from .models import (
 from .services import (
     annotate_problem_metrics,
     recalculate_contest_leaderboard,
+    renumber_problem_test_cases,
     sync_contest_registrations,
     sync_leaderboard_to_registrations,
 )
+from .testcase_storage import rebuild_problem_directory_staged
 
 
 class TestCaseInlineFormSet(forms.BaseInlineFormSet):
@@ -240,6 +242,7 @@ class ProblemAdmin(ImportExportModelAdmin):
         'order', 'title', 'contest', 'difficulty',
         'time_limit_ms', 'memory_limit_mb',
         'public_case_count', 'hidden_case_count', 'total_marks_display',
+        'manage_test_cases_link',
     )
     list_filter = ('contest', 'difficulty')
     search_fields = ('title', 'description', 'contest__Contest_Name')
@@ -262,6 +265,11 @@ class ProblemAdmin(ImportExportModelAdmin):
     def get_queryset(self, request):
         return annotate_problem_metrics(super().get_queryset(request))
 
+    def save_related(self, request, form, formsets, change):
+        super().save_related(request, form, formsets, change)
+        renumber_problem_test_cases(form.instance)
+        rebuild_problem_directory_staged(form.instance)
+
     def public_case_count(self, obj):
         return obj.pub_cases
     public_case_count.short_description = "Public Cases"
@@ -274,6 +282,11 @@ class ProblemAdmin(ImportExportModelAdmin):
         return obj.sum_marks
     total_marks_display.short_description = "Total Marks"
 
+    def manage_test_cases_link(self, obj):
+        url = reverse('manage_problem_test_cases', args=[obj.contest_id, obj.pk])
+        return format_html('<a href="{}" class="button">Manage Test Cases</a>', url)
+    manage_test_cases_link.short_description = "Test Cases"
+
 
 class TestCaseAdmin(ImportExportModelAdmin):
     list_display = ('problem', 'order', 'is_public', 'marks', 'input_preview')
@@ -282,6 +295,24 @@ class TestCaseAdmin(ImportExportModelAdmin):
     list_editable = ('is_public', 'marks')
     list_select_related = ('problem', 'problem__contest')
     autocomplete_fields = ('problem',)
+
+    def save_model(self, request, obj, form, change):
+        super().save_model(request, obj, form, change)
+        renumber_problem_test_cases(obj.problem)
+        rebuild_problem_directory_staged(obj.problem)
+
+    def delete_model(self, request, obj):
+        problem = obj.problem
+        super().delete_model(request, obj)
+        renumber_problem_test_cases(problem)
+        rebuild_problem_directory_staged(problem)
+
+    def delete_queryset(self, request, queryset):
+        problem_ids = list(queryset.values_list('problem_id', flat=True).distinct())
+        super().delete_queryset(request, queryset)
+        for problem in Problem.objects.filter(pk__in=problem_ids):
+            renumber_problem_test_cases(problem)
+            rebuild_problem_directory_staged(problem)
 
     def input_preview(self, obj):
         text = (obj.input_data or '').replace('\n', ' ')

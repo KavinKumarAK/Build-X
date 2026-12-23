@@ -168,7 +168,7 @@ HAYSTACK_CONNECTIONS = {
     },
 }
 
-MACHINA_FORUM_NAME = "TCE Coders Club"
+MACHINA_FORUM_NAME = "Algo Geeks Club"
 
 # Static files (CSS, JavaScript, Images)
 STATIC_URL = '/static/'
@@ -196,14 +196,15 @@ EMAIL_PORT = int(os.environ.get('EMAIL_PORT', '587'))
 EMAIL_USE_TLS = os.environ.get('EMAIL_USE_TLS', 'True').lower() in ('true', '1')
 EMAIL_HOST_USER = os.environ.get('EMAIL_HOST_USER', '')
 EMAIL_HOST_PASSWORD = os.environ.get('EMAIL_HOST_PASSWORD', '')
-DEFAULT_FROM_EMAIL = os.environ.get('DEFAULT_FROM_EMAIL', 'TCE Coders Club <noreply@student.tce.edu>')
+DEFAULT_FROM_EMAIL = os.environ.get('DEFAULT_FROM_EMAIL', 'Algo Geeks Club <noreply@student.tce.edu>')
 
 # College email domain validation (comma-separated domains)
 COLLEGE_EMAIL_DOMAINS = [
     d.strip().lower() for d in os.environ.get('COLLEGE_EMAIL_DOMAINS', 'student.tce.edu,tce.edu').split(',') if d.strip()
 ]
 
-# Contest problem test case limits (up to 3 public + 7 hidden = 10 total per problem)
+# Contest problem test case limits and on-disk storage directory
+PROBLEMS_ROOT = Path(os.environ.get('PROBLEMS_ROOT', str(BASE_DIR / 'problems')))
 MAX_TEST_CASES_PER_PROBLEM = int(os.environ.get('MAX_TEST_CASES_PER_PROBLEM', '10'))
 MAX_PUBLIC_TEST_CASES_PER_PROBLEM = int(os.environ.get('MAX_PUBLIC_TEST_CASES_PER_PROBLEM', '3'))
 MAX_HIDDEN_TEST_CASES_PER_PROBLEM = int(os.environ.get('MAX_HIDDEN_TEST_CASES_PER_PROBLEM', '7'))

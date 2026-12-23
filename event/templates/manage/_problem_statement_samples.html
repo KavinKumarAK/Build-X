@@ -1,0 +1,40 @@
+<section class="mt-4 pt-3 border-top" aria-labelledby="sampleCasesHeading">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+      <h2 id="sampleCasesHeading" class="h5 mb-0">Sample Input &amp; Sample Output</h2>
+      <p class="text-muted small mb-0">Auto-generated directly from configured Public test case files (Hidden cases are never shown).</p>
+    </div>
+    {% if show_manage_samples_link and contest and problem %}
+      <a href="{% url 'manage_problem_test_cases' contest.pk problem.pk %}" class="btn btn-sm btn-outline-primary">
+        <i class="bi bi-pencil-square me-1" aria-hidden="true"></i>Edit Public Cases
+      </a>
+    {% endif %}
+  </div>
+
+  {% if public_samples %}
+    <div class="d-flex flex-column gap-3">
+      {% for sample in public_samples %}
+        <div class="border rounded bg-light-subtle p-3">
+          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+            <span class="fw-bold text-dark">Sample {{ forloop.counter }} <span class="text-muted fw-normal small">(Public Case #{{ sample.case }})</span></span>
+            <span class="badge bg-light text-dark border tabular-nums">{{ sample.marks }} mark{{ sample.marks|pluralize }}</span>
+          </div>
+          <div class="row g-3">
+            <div class="col-md-6 min-w-0">
+              <div class="small fw-semibold text-muted mb-1">Sample Input</div>
+              <pre class="bg-white border rounded p-2 mb-0 small font-monospace" style="white-space: pre-wrap; max-height: 11rem; overflow: auto;">{% if sample.input_data %}{{ sample.input_data }}{% else %}(Empty input){% endif %}</pre>
+            </div>
+            <div class="col-md-6 min-w-0">
+              <div class="small fw-semibold text-muted mb-1">Sample Output</div>
+              <pre class="bg-white border rounded p-2 mb-0 small font-monospace" style="white-space: pre-wrap; max-height: 11rem; overflow: auto;">{{ sample.expected_output }}</pre>
+            </div>
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="border rounded bg-light p-3 text-muted small">
+      No public test cases are configured yet. Add at least one <strong>Public</strong> test case to automatically display Sample Input and Sample Output here.
+    </div>
+  {% endif %}
+</section>

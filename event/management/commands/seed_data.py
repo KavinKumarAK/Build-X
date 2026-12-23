@@ -9,10 +9,10 @@ from machina.apps.forum_conversation.models import Topic, Post
 
 
 class Command(BaseCommand):
-    help = "Seeds initial TCE Coders Club contests, events, and forum categories for local development."
+    help = "Seeds initial Algo Geeks Club contests, events, and forum categories for local development."
 
     def handle(self, *args, **options):
-        self.stdout.write("Seeding sample data for TCE Coders Club...")
+        self.stdout.write("Seeding sample data for Algo Geeks Club...")
 
         # 1. Contests
         contests_data = [

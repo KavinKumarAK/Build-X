@@ -53,7 +53,7 @@ def send_new_contest_email(sender, instance, created, **kwargs):
                     }
                 )
                 email = EmailMessage(
-                    subject=f"New Coding Contest: {instance.Contest_Name} | TCE Coders Club",
+                    subject=f"New Coding Contest: {instance.Contest_Name} | Algo Geeks Club",
                     body=body,
                     from_email=settings.DEFAULT_FROM_EMAIL,
                     bcc=user_list,
@@ -80,7 +80,7 @@ def send_new_event_email(sender, instance, created, **kwargs):
                     }
                 )
                 email = EmailMessage(
-                    subject=f"New Workshop: {instance.Event_Name} | TCE Coders Club",
+                    subject=f"New Workshop: {instance.Event_Name} | Algo Geeks Club",
                     body=body,
                     from_email=settings.DEFAULT_FROM_EMAIL,
                     bcc=user_list,
@@ -104,7 +104,7 @@ def send_welcome_email(sender, instance, created, **kwargs):
                 }
             )
             send_mail(
-                subject='Welcome to TCE Coders Club!',
+                subject='Welcome to Algo Geeks Club!',
                 message=body,
                 from_email=settings.DEFAULT_FROM_EMAIL,
                 recipient_list=[instance.email],

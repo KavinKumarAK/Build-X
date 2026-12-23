@@ -1,13 +1,13 @@
-# TCE Coders Club Portal
+# Algo Geeks Club Portal
 
-> **Official web application of the Coders Club — Department of Computer Science & Engineering, Thiagarajar College of Engineering (TCE), Madurai, Tamil Nadu, India.**  
+> **Official web application of Algo Geeks Club — Department of Computer Science & Engineering, Thiagarajar College of Engineering (TCE), Madurai, Tamil Nadu, India.**  
 > *Motto: Duty is Life (கடமையே உயிர்) • Create • Build • Innovate*
 
 ---
 
 ## 1. Overview & Purpose
 
-The **TCE Coders Club Portal** is a centralized digital hub designed to foster competitive programming culture, streamline contest operations, and build a peer-learning community across all engineering departments at Thiagarajar College of Engineering.
+The **Algo Geeks Club Portal** is a centralized digital hub designed to foster competitive programming culture, streamline contest operations, and build a peer-learning community across all engineering departments at Thiagarajar College of Engineering.
 
 ### Core Capabilities:
 * **Contest & Event Hub**: Centralized discovery for monthly programming contests (HackerRank integration) and technical workshops.

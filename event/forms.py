@@ -3,7 +3,7 @@ from django.core.exceptions import ValidationError
 from django.utils import timezone
 from django.utils.text import slugify
 
-from .models import Contest, Problem, ProblemStarterCode
+from .models import Contest, Problem, ProblemStarterCode, TestCase, get_test_case_limits
 
 
 DATETIME_INPUT_FORMATS = ['%Y-%m-%dT%H:%M', '%Y-%m-%d %H:%M:%S', '%Y-%m-%d %H:%M']
@@ -278,3 +278,116 @@ class ProblemManageForm(forms.ModelForm):
             if qs.exists():
                 raise ValidationError("Another problem in this contest already uses this slug.")
         return normalized
+
+
+class TestCaseManageForm(forms.ModelForm):
+    """Form for adding or editing a single public/hidden test case with individual marks."""
+
+    is_public = forms.TypedChoiceField(
+        label="Visibility",
+        choices=[(True, 'Public'), (False, 'Hidden')],
+        coerce=lambda val: str(val).strip().lower() in ('true', '1', 'public', 'yes'),
+        empty_value=False,
+        widget=forms.Select(attrs={'class': 'form-select'}),
+        help_text="Public cases appear in Sample Input/Output and Run Code; Hidden cases run only during Run Test and Submit.",
+    )
+    marks = forms.IntegerField(
+        label="Marks",
+        min_value=0,
+        initial=1,
+        widget=forms.NumberInput(attrs={
+            'class': 'form-control',
+            'min': 0,
+            'step': 1,
+            'placeholder': 'e.g., 2…',
+        }),
+        help_text="Non-negative integer marks awarded for passing this case (0 allowed for sample/sanity checks).",
+    )
+    input_data = forms.CharField(
+        label="Input",
+        required=False,
+        strip=False,
+        widget=forms.Textarea(attrs={
+            'class': 'form-control font-monospace',
+            'rows': 4,
+            'spellcheck': 'false',
+            'placeholder': 'Enter test input (multiline allowed)…',
+        }),
+    )
+    expected_output = forms.CharField(
+        label="Expected Output",
+        required=True,
+        strip=False,
+        widget=forms.Textarea(attrs={
+            'class': 'form-control font-monospace',
+            'rows': 4,
+            'spellcheck': 'false',
+            'placeholder': 'Enter exact expected output…',
+        }),
+    )
+
+    def __init__(self, *args, problem=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.problem = problem or (self.instance.problem if self.instance and self.instance.problem_id else None)
+        if self.instance and self.instance.pk:
+            self.initial['is_public'] = bool(self.instance.is_public)
+        elif 'is_public' not in self.initial:
+            self.initial['is_public'] = False
+
+    class Meta:
+        model = TestCase
+        fields = ['input_data', 'expected_output', 'marks', 'is_public']
+
+    def clean_expected_output(self):
+        val = self.cleaned_data.get('expected_output')
+        if val is None or not str(val).strip():
+            raise ValidationError("Expected output is required.")
+        return val
+
+    def clean(self):
+        cleaned = super().clean()
+        if not self.problem:
+            return cleaned
+        is_public = bool(cleaned.get('is_public'))
+        max_total, max_public, max_hidden = get_test_case_limits()
+        siblings = TestCase.objects.filter(problem=self.problem)
+        if self.instance and self.instance.pk:
+            siblings = siblings.exclude(pk=self.instance.pk)
+        total_after = siblings.count() + 1
+        public_after = siblings.filter(is_public=True).count() + (1 if is_public else 0)
+        hidden_after = siblings.filter(is_public=False).count() + (0 if is_public else 1)
+
+        if total_after > max_total:
+            raise ValidationError(f"A problem can have at most {max_total} test cases total.")
+        if public_after > max_public:
+            raise ValidationError(f"A problem can have at most {max_public} public test cases.")
+        if hidden_after > max_hidden:
+            raise ValidationError(f"A problem can have at most {max_hidden} hidden test cases.")
+        return cleaned
+
+
+class TestCaseCSVUploadForm(forms.Form):
+    """Bulk CSV uploader supporting batch public/hidden test cases with individual marks."""
+
+    csv_file = forms.FileField(
+        label="CSV File",
+        widget=forms.ClearableFileInput(attrs={'class': 'form-control', 'accept': '.csv,text/csv'}),
+        help_text="CSV columns: input, expected_output, marks, visibility (public or hidden).",
+    )
+    replace_existing = forms.BooleanField(
+        required=False,
+        initial=False,
+        label="Replace existing test cases instead of appending",
+        widget=forms.CheckboxInput(attrs={'class': 'form-check-input'}),
+    )
+
+    def clean_csv_file(self):
+        uploaded = self.cleaned_data.get('csv_file')
+        if not uploaded:
+            raise ValidationError("Choose a CSV file to upload.")
+        if uploaded.size > 2 * 1024 * 1024:
+            raise ValidationError("CSV file must be 2 MB or smaller.")
+        name = (uploaded.name or '').lower()
+        if not name.endswith('.csv'):
+            raise ValidationError("Upload a valid .csv file.")
+        return uploaded

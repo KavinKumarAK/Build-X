@@ -1,0 +1,282 @@
+{% extends "registration/base.html" %}
+
+{% block content %}
+<div class="mb-3">
+  <nav aria-label="Breadcrumb">
+    <ol class="breadcrumb small mb-0">
+      <li class="breadcrumb-item"><a href="{% url 'dashboard' %}">Dashboard</a></li>
+      <li class="breadcrumb-item"><a href="{% url 'manage_contests' %}">Manage Contests</a></li>
+      <li class="breadcrumb-item"><a href="{% url 'manage_contest_problems' contest.pk %}">{{ contest.Contest_Name }} Problems</a></li>
+      <li class="breadcrumb-item"><a href="{% url 'problem_edit' contest.pk problem.pk %}">{{ problem.title }}</a></li>
+      <li class="breadcrumb-item active" aria-current="page">Manage Test Cases</li>
+    </ol>
+  </nav>
+</div>
+
+<!-- Header -->
+<div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3 mb-4">
+  <div>
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+      <h1 class="h2 mb-0">Manage Test Cases</h1>
+      <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle">
+        Problem: {{ problem.title }}
+      </span>
+      {% if problem.difficulty == 'easy' %}
+        <span class="badge-difficulty-easy">Easy</span>
+      {% elif problem.difficulty == 'hard' %}
+        <span class="badge-difficulty-hard">Hard</span>
+      {% else %}
+        <span class="badge-difficulty-medium">Medium</span>
+      {% endif %}
+    </div>
+    <p class="text-muted small mb-0">
+      Each case is saved as numbered <code translate="no">.in</code> / <code translate="no">.out</code> files with metadata in <code translate="no">init.yml</code> under
+      <code translate="no">problems/{{ storage_folder }}/</code>.
+    </p>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    <a href="{% url 'problem_preview' contest.pk problem.pk %}" class="btn btn-outline-primary">
+      <i class="bi bi-eye me-1" aria-hidden="true"></i>Preview Problem &amp; Samples
+    </a>
+    <a href="{% url 'problem_edit' contest.pk problem.pk %}" class="btn btn-outline-secondary">
+      <i class="bi bi-pencil-square me-1" aria-hidden="true"></i>Edit Problem
+    </a>
+    <a href="{% url 'manage_contest_problems' contest.pk %}" class="btn btn-outline-dark">
+      <i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Back to Problems
+    </a>
+  </div>
+</div>
+
+<!-- Live Summary Metrics -->
+<div class="manage-summary-strip p-3 mb-4">
+  <div class="row g-3 text-center text-md-start">
+    <div class="col-6 col-md-3">
+      <div class="small text-muted fw-semibold">Configured Cases</div>
+      <div class="fs-4 fw-bold text-dark tabular-nums">{{ total_cases }} / {{ max_total }}</div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="small text-muted fw-semibold">Public (Samples &amp; Run Code)</div>
+      <div class="fs-4 fw-bold text-primary tabular-nums">{{ public_count }} / {{ max_public }}</div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="small text-muted fw-semibold">Hidden (Run Test &amp; Submit)</div>
+      <div class="fs-4 fw-bold text-dark tabular-nums">{{ hidden_count }} / {{ max_hidden }}</div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="small text-muted fw-semibold">Total Marks</div>
+      <div class="fs-4 fw-bold text-success tabular-nums">{{ total_marks }}</div>
+    </div>
+  </div>
+</div>
+
+<!-- Test Case Table -->
+<div class="card card-modern mb-4">
+  <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <h2 class="h5 mb-0">Configured Test Cases</h2>
+    <span class="small text-muted">Sequential numbering updates automatically on delete.</span>
+  </div>
+  <div class="card-body p-0">
+    {% if test_cases %}
+      <div class="table-responsive">
+        <table class="table table-hover manage-table mb-0">
+          <thead class="table-light">
+            <tr>
+              <th scope="col" class="ps-4">Case</th>
+              <th scope="col">Input</th>
+              <th scope="col">Expected Output</th>
+              <th scope="col">Marks</th>
+              <th scope="col">Visibility</th>
+              <th scope="col" class="text-end pe-4">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for tc in test_cases %}
+              <tr {% if editing_case and editing_case.pk == tc.pk %}class="table-warning"{% endif %}>
+                <td class="ps-4 font-monospace tabular-nums fw-bold text-dark">
+                  <div>{{ tc.order }}</div>
+                  <div class="small text-muted fw-normal">{{ tc.order }}.in / {{ tc.order }}.out</div>
+                </td>
+                <td class="min-w-0" style="max-width: 260px;">
+                  <pre class="bg-light border rounded p-2 mb-0 small font-monospace" style="white-space: pre-wrap; max-height: 5.5rem; overflow: auto;">{% if tc.input_data %}{{ tc.input_data }}{% else %}(Empty){% endif %}</pre>
+                </td>
+                <td class="min-w-0" style="max-width: 260px;">
+                  <pre class="bg-light border rounded p-2 mb-0 small font-monospace" style="white-space: pre-wrap; max-height: 5.5rem; overflow: auto;">{{ tc.expected_output }}</pre>
+                </td>
+                <td class="fw-bold tabular-nums text-dark">{{ tc.marks }}</td>
+                <td>
+                  {% if tc.is_public %}
+                    <span class="badge-open"><i class="bi bi-eye me-1" aria-hidden="true"></i>Public</span>
+                  {% else %}
+                    <span class="badge-closed"><i class="bi bi-eye-slash me-1" aria-hidden="true"></i>Hidden</span>
+                  {% endif %}
+                </td>
+                <td class="text-end pe-4">
+                  <div class="d-inline-flex gap-1">
+                    <a
+                      href="{% url 'test_case_edit' contest.pk problem.pk tc.pk %}#testCaseEditorCard"
+                      class="btn btn-sm btn-outline-primary"
+                      aria-label="Edit Test Case {{ tc.order }}"
+                    >
+                      <i class="bi bi-pencil-square me-1" aria-hidden="true"></i>Edit
+                    </a>
+                    <a
+                      href="{% url 'test_case_delete' contest.pk problem.pk tc.pk %}"
+                      class="btn btn-sm btn-outline-danger"
+                      aria-label="Delete Test Case {{ tc.order }}"
+                      title="Delete Test Case {{ tc.order }}"
+                    >
+                      <i class="bi bi-trash" aria-hidden="true"></i>
+                    </a>
+                  </div>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="p-4 text-center text-muted">
+        <p class="mb-1 fw-semibold text-dark">No test cases added yet</p>
+        <p class="small mb-0">Use the Add Test Case form or Bulk CSV Upload below to add up to {{ max_public }} public and {{ max_hidden }} hidden cases.</p>
+      </div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Add / Edit Form + Bulk CSV Upload -->
+<div class="row g-4 mb-4">
+  <div class="col-lg-8">
+    <div id="testCaseEditorCard" class="card card-modern p-4">
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pb-3 mb-3 border-bottom">
+        <div>
+          <h2 class="h5 mb-0">
+            {% if editing_case %}Edit Test Case #{{ editing_case.order }}{% else %}Add Test Case{% endif %}
+          </h2>
+          <p class="text-muted small mb-0">
+            {% if editing_case %}
+              Updates only <code translate="no">{{ editing_case.order }}.in</code>, <code translate="no">{{ editing_case.order }}.out</code>, and its entry in <code translate="no">init.yml</code>.
+            {% else %}
+              Adds <code translate="no">{{ next_case_number }}.in</code>, <code translate="no">{{ next_case_number }}.out</code>, and registers it in <code translate="no">init.yml</code>.
+            {% endif %}
+          </p>
+        </div>
+        {% if editing_case %}
+          <a href="{% url 'manage_problem_test_cases' contest.pk problem.pk %}" class="btn btn-sm btn-outline-secondary">Cancel Edit</a>
+        {% endif %}
+      </div>
+
+      {% include "manage/_form_errors.html" %}
+
+      {% if editing_case or can_add_more %}
+        <form method="post" id="testCaseManageForm" novalidate>
+          {% csrf_token %}
+          <input type="hidden" name="action" value="{% if editing_case %}edit_case{% else %}add_case{% endif %}">
+
+          <div class="row g-3 mb-3">
+            <div class="col-sm-4">
+              <label for="caseNumberDisplay" class="form-label fw-semibold">Test Case Number</label>
+              <input
+                id="caseNumberDisplay"
+                type="text"
+                class="form-control bg-light font-monospace tabular-nums"
+                value="#{{ next_case_number }}"
+                readonly
+              >
+            </div>
+            <div class="col-sm-4">
+              <label for="{{ form.marks.id_for_label }}" class="form-label fw-semibold">{{ form.marks.label }} <span class="text-danger">*</span></label>
+              {{ form.marks }}
+              {% for error in form.marks.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+            </div>
+            <div class="col-sm-4">
+              <label for="{{ form.is_public.id_for_label }}" class="form-label fw-semibold">{{ form.is_public.label }}</label>
+              {{ form.is_public }}
+              {% for error in form.is_public.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+            </div>
+            <div class="col-12">
+              <div class="form-text mt-0">{{ form.is_public.help_text }}</div>
+            </div>
+          </div>
+
+          <div class="row g-3 mb-3">
+            <div class="col-md-6">
+              <label for="{{ form.input_data.id_for_label }}" class="form-label fw-semibold">{{ form.input_data.label }}</label>
+              {{ form.input_data }}
+              {% for error in form.input_data.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+            </div>
+            <div class="col-md-6">
+              <label for="{{ form.expected_output.id_for_label }}" class="form-label fw-semibold">{{ form.expected_output.label }} <span class="text-danger">*</span></label>
+              {{ form.expected_output }}
+              {% for error in form.expected_output.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+            </div>
+          </div>
+
+          <div class="d-flex justify-content-end gap-2 pt-2 border-top">
+            {% if editing_case %}
+              <a href="{% url 'manage_problem_test_cases' contest.pk problem.pk %}" class="btn btn-outline-secondary">Cancel</a>
+            {% endif %}
+            <button type="submit" id="saveTestCaseBtn" class="btn btn-tce px-4">
+              {% if editing_case %}Update Test Case{% else %}Save Test Case{% endif %}
+            </button>
+          </div>
+        </form>
+      {% else %}
+        <div class="alert alert-warning mb-0" role="status">
+          Maximum limit reached (<strong>{{ max_total }} test cases</strong>: {{ max_public }} public + {{ max_hidden }} hidden). Edit or delete an existing case above to make changes.
+        </div>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Bulk CSV Upload -->
+  <div class="col-lg-4">
+    <div class="card card-modern p-4 h-100">
+      <div class="pb-3 mb-3 border-bottom">
+        <h2 class="h5 mb-1">Bulk CSV Upload</h2>
+        <p class="text-muted small mb-0">Upload multiple test cases at once and sync <code translate="no">.in</code>/<code translate="no">.out</code> + <code translate="no">init.yml</code>.</p>
+      </div>
+
+      {% if csv_form.errors %}
+        <div class="alert alert-danger small" role="alert" aria-live="polite">
+          {% for error in csv_form.non_field_errors %}<div>{{ error }}</div>{% endfor %}
+          {% for error in csv_form.csv_file.errors %}<div>{{ error }}</div>{% endfor %}
+        </div>
+      {% endif %}
+
+      <form method="post" enctype="multipart/form-data" id="bulkCsvForm" novalidate>
+        {% csrf_token %}
+        <input type="hidden" name="action" value="import_csv">
+
+        <div class="mb-3">
+          <label for="{{ csv_form.csv_file.id_for_label }}" class="form-label fw-semibold">{{ csv_form.csv_file.label }}</label>
+          {{ csv_form.csv_file }}
+          <div class="form-text">{{ csv_form.csv_file.help_text }}</div>
+        </div>
+
+        <div class="form-check mb-3">
+          {{ csv_form.replace_existing }}
+          <label class="form-check-label small" for="{{ csv_form.replace_existing.id_for_label }}">
+            {{ csv_form.replace_existing.label }}
+          </label>
+        </div>
+
+        <div class="d-grid gap-2">
+          <button type="submit" id="importCsvBtn" class="btn btn-dark">Import CSV</button>
+          <a href="{% url 'download_testcase_csv_sample' contest.pk problem.pk %}" class="btn btn-outline-secondary btn-sm">
+            <i class="bi bi-download me-1" aria-hidden="true"></i>Download Sample CSV
+          </a>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- Live Auto-Generated Public Sample Cases Preview -->
+<div class="card card-modern p-4">
+  {% include "manage/_problem_statement_samples.html" %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+  {% include "manage/_unsaved_guard_script.html" with form_id="testCaseManageForm" submit_btn_id="saveTestCaseBtn" loading_text="Saving…" %}
+{% endblock %}

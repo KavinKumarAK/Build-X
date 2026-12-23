@@ -22,8 +22,14 @@
         </div>
         <div class="d-flex flex-wrap gap-2">
           {% if is_edit %}
-            <a href="{% url 'admin:event_problem_change' problem.pk %}" class="btn btn-sm btn-outline-dark" target="_blank" rel="noopener">
-              <i class="bi bi-shield-lock me-1" aria-hidden="true"></i>Test Cases in Admin
+            <a href="{% url 'manage_problem_test_cases' contest.pk problem.pk %}" class="btn btn-sm btn-tce">
+              <i class="bi bi-list-check me-1" aria-hidden="true"></i>Manage Test Cases
+            </a>
+            <a href="{% url 'problem_preview' contest.pk problem.pk %}" class="btn btn-sm btn-outline-dark">
+              <i class="bi bi-eye me-1" aria-hidden="true"></i>Preview
+            </a>
+            <a href="{% url 'admin:event_problem_change' problem.pk %}" class="btn btn-sm btn-outline-secondary" target="_blank" rel="noopener">
+              <i class="bi bi-shield-lock me-1" aria-hidden="true"></i>Admin
             </a>
           {% endif %}
           <a href="{% url 'manage_contest_problems' contest.pk %}" class="btn btn-sm btn-outline-secondary">

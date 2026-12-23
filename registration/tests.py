@@ -165,13 +165,23 @@ class CertificateGenerationAndVerificationTests(TestCase):
         )
 
     def test_generate_certificate_pdf_creates_valid_pdf(self):
-        """Verify generate_certificate_pdf outputs valid PDF bytes with correct headers."""
+        """Verify generate_certificate_pdf outputs landscape Algo Geeks Club PDF with stamped details."""
         pdf_bytes = generate_certificate_pdf(self.eligible_reg)
         self.assertTrue(pdf_bytes.startswith(b'%PDF-'))
 
         # Inspect generated PDF pages using pypdf
         reader = PdfReader(io.BytesIO(pdf_bytes))
         self.assertEqual(len(reader.pages), 1)
+        page = reader.pages[0]
+        self.assertGreater(float(page.mediabox.width), float(page.mediabox.height))
+
+        text = page.extract_text()
+        self.assertIn('TCE Algo Geeks Club', text)
+        self.assertNotIn('TCE Coders Club', text)
+        self.assertIn('Priya Sundar', text)
+        self.assertIn('February Coding Contest', text)
+        self.assertIn('TCE-CC-2026-PRIYA1', text)
+        self.assertIn('20C150', text)
 
     def test_ineligible_student_cannot_download_certificate(self):
         """Verify students without Attendance=True cannot obtain certificates and are redirected with warning."""

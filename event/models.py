@@ -169,6 +169,12 @@ class Problem(models.Model):
     order = models.PositiveIntegerField(default=1, help_text="Display sequence inside the contest")
     title = models.CharField(max_length=150)
     slug = models.SlugField(max_length=170, blank=True, help_text="URL slug unique within the contest")
+    storage_folder = models.CharField(
+        max_length=200,
+        blank=True,
+        editable=False,
+        help_text="Directory name under PROBLEMS_ROOT containing init.yml and testcase .in/.out files",
+    )
     difficulty = models.CharField(max_length=20, choices=DIFFICULTY_CHOICES, default='medium')
     description = RichTextField(help_text="Full problem statement and sample walkthrough")
     input_format = models.TextField(blank=True, help_text="Description of input structure")
@@ -203,9 +209,32 @@ class Problem(models.Model):
             suffix += 1
         return candidate
 
+    @classmethod
+    def build_unique_storage_folder(cls, contest, slug, exclude_pk=None):
+        """Generate a disk-unique folder name under PROBLEMS_ROOT, matching <slug> when available."""
+        base_folder = (slugify(slug) or 'problem')[:170]
+        candidate = base_folder
+        qs = cls.objects.all()
+        if exclude_pk is not None:
+            qs = qs.exclude(pk=exclude_pk)
+        if qs.filter(storage_folder=candidate).exists():
+            contest_tag = f"contest-{contest.pk}" if contest and contest.pk else "c"
+            candidate = f"{base_folder[:150]}-{contest_tag}"
+            suffix = 2
+            while qs.filter(storage_folder=candidate).exists():
+                candidate = f"{base_folder[:145]}-{contest_tag}-{suffix}"
+                suffix += 1
+        return candidate
+
     def save(self, *args, **kwargs):
         if not self.slug:
             self.slug = self.build_unique_slug(self.contest, self.title, exclude_pk=self.pk)
+        if self.pk:
+            prev_slug = Problem.objects.filter(pk=self.pk).values_list('slug', flat=True).first()
+            if not self.storage_folder or (prev_slug and prev_slug != self.slug):
+                self.storage_folder = self.build_unique_storage_folder(self.contest, self.slug, exclude_pk=self.pk)
+        elif not self.storage_folder:
+            self.storage_folder = self.build_unique_storage_folder(self.contest, self.slug, exclude_pk=self.pk)
         super().save(*args, **kwargs)
 
     @property
@@ -220,6 +249,11 @@ class Problem(models.Model):
     @property
     def hidden_test_cases(self):
         return self.test_cases.filter(is_public=False).order_by('order', 'id')
+
+    @property
+    def folder_name(self):
+        """Return effective directory name inside PROBLEMS_ROOT."""
+        return self.storage_folder or self.slug or f"problem-{self.pk}"
 
 
 class ProblemStarterCode(models.Model):
@@ -269,6 +303,10 @@ class TestCase(models.Model):
 
     def clean(self):
         super().clean()
+        if self.marks is None or self.marks < 0:
+            raise ValidationError({'marks': "Marks must be 0 or a positive integer."})
+        if self.expected_output is None or not str(self.expected_output).strip():
+            raise ValidationError({'expected_output': "Expected output cannot be empty."})
         if not self.problem_id:
             return
         max_total, max_public, max_hidden = get_test_case_limits()

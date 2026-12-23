@@ -1,13 +1,13 @@
 {% extends "admin/base.html" %}
 {% load static %}
 
-{% block title %}{% if subtitle %}{{ subtitle }} | {% endif %}{{ title }} | TCE Coders Club Admin{% endblock %}
+{% block title %}{% if subtitle %}{{ subtitle }} | {% endif %}{{ title }} | Algo Geeks Club Admin{% endblock %}
 
 {% block branding %}
 <div id="site-name">
   <a href="{% url 'admin:index' %}" style="display: inline-flex; align-items: center; gap: 10px; font-weight: 700; font-size: 1.15rem; color: #ffffff; text-decoration: none;">
     <img src="{% static 'media/TCE.png' %}" width="32" height="32" style="background: white; border-radius: 4px; padding: 2px; object-fit: contain;" alt="TCE Logo">
-    <span>TCE Coders Club Admin</span>
+    <span>Algo Geeks Club Admin</span>
   </a>
 </div>
 {% endblock %}

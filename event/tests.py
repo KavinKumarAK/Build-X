@@ -1,7 +1,13 @@
+import io
+import os
+import shutil
+import tempfile
 from datetime import timedelta
+from pathlib import Path
 
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, Client, override_settings
 from django.urls import reverse
 from django.utils import timezone
@@ -17,7 +23,31 @@ from .models import (
     TestCase as ContestTestCase,
     TestCaseResult,
 )
-from .services import recalculate_contest_leaderboard, sync_leaderboard_to_registrations
+from .services import (
+    evaluate_execution_outputs,
+    get_execution_test_cases,
+    get_problem_sample_cases,
+    recalculate_contest_leaderboard,
+    sync_leaderboard_to_registrations,
+)
+from .testcase_storage import get_problem_dir, parse_init_yml
+
+
+class _IsolatedProblemsRootMixin:
+    """Redirect PROBLEMS_ROOT into a temporary directory per test class."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls._problems_tmp_dir = tempfile.mkdtemp(prefix='agc_test_problems_')
+        cls._problems_override = override_settings(PROBLEMS_ROOT=Path(cls._problems_tmp_dir))
+        cls._problems_override.enable()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._problems_override.disable()
+        shutil.rmtree(cls._problems_tmp_dir, ignore_errors=True)
+        super().tearDownClass()
 
 
 class EventAndContestViewTests(TestCase):
@@ -40,8 +70,9 @@ class EventAndContestViewTests(TestCase):
         """Verify homepage renders successfully."""
         response = self.client.get(reverse('home'))
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'TCE Coders Club')
+        self.assertContains(response, 'Algo Geeks Club')
         self.assertContains(response, 'Create. Build. Innovate.')
+        self.assertContains(response, 'https://www.tce.edu/academics/departments/computer-science-engineering')
 
     def test_events_view_lists_events(self):
         """Verify events page displays scheduled events."""
@@ -63,7 +94,7 @@ class EventAndContestViewTests(TestCase):
         self.assertEqual(str(self.contest1), 'CodeSprint September 2026')
 
 
-class ContestManagementTests(TestCase):
+class ContestManagementTests(_IsolatedProblemsRootMixin, TestCase):
     def setUp(self):
         self.client = Client()
         self.staff_user = User.objects.create_user(
@@ -345,7 +376,7 @@ class ContestManagementTests(TestCase):
         self.assertEqual(expired_contest.registrations.count(), 0)
 
 
-class ContestPlatformAdminTests(TestCase):
+class ContestPlatformAdminTests(_IsolatedProblemsRootMixin, TestCase):
     def setUp(self):
         self.client = Client()
         self.admin_user = User.objects.create_superuser(
@@ -655,7 +686,7 @@ class ContestPlatformAdminTests(TestCase):
         self.assertTrue(self.contest.Contest_State)
 
 
-class ProblemManagementTests(TestCase):
+class ProblemManagementTests(_IsolatedProblemsRootMixin, TestCase):
     def setUp(self):
         self.client = Client()
         self.staff_user = User.objects.create_user(
@@ -832,3 +863,250 @@ class ProblemManagementTests(TestCase):
         })
         self.assertEqual(other_res.status_code, 302)
         self.assertTrue(Problem.objects.filter(contest=self.other_contest, slug='binary-search').exists())
+
+
+class DynamicTestCaseManagementTests(_IsolatedProblemsRootMixin, TestCase):
+    def setUp(self):
+        self.client = Client()
+        self.staff_user = User.objects.create_user(
+            username='tc_coord',
+            email='tccoord@tce.edu',
+            password='CoordPassword123!',
+            is_staff=True,
+        )
+        self.student_user = User.objects.create_user(
+            username='student_22C601',
+            email='student601@student.tce.edu',
+            password='StudentPassword123!',
+            is_staff=False,
+        )
+        self.contest = Contest.objects.create(
+            Contest_Name='Autumn Challenge',
+            Contest_State=True,
+            is_internal=True,
+            created_by=self.staff_user,
+        )
+        self.problem = Problem.objects.create(
+            contest=self.contest,
+            order=1,
+            title='Sum of Two Numbers',
+            difficulty='easy',
+            description='<p>Given two integers A and B, print their sum.</p>',
+            input_format='Two space-separated integers A and B.',
+            output_format='Single integer A + B.',
+            time_limit_ms=1000,
+            memory_limit_mb=128,
+        )
+
+    def test_test_case_portal_access_control(self):
+        """Only authenticated staff can access Manage Test Cases, Edit, Delete, and Preview routes."""
+        tc = ContestTestCase.objects.create(
+            problem=self.problem, order=1, input_data='1 2', expected_output='3', is_public=True, marks=1
+        )
+        protected_urls = [
+            reverse('manage_problem_test_cases', args=[self.contest.pk, self.problem.pk]),
+            reverse('test_case_edit', args=[self.contest.pk, self.problem.pk, tc.pk]),
+            reverse('test_case_delete', args=[self.contest.pk, self.problem.pk, tc.pk]),
+            reverse('problem_preview', args=[self.contest.pk, self.problem.pk]),
+        ]
+        for url in protected_urls:
+            anon_res = self.client.get(url)
+            self.assertEqual(anon_res.status_code, 302)
+            self.assertIn('/sign-in/', anon_res.url)
+
+        self.client.login(username='student_22C601', password='StudentPassword123!')
+        for url in protected_urls:
+            student_res = self.client.get(url)
+            self.assertEqual(student_res.status_code, 302)
+            self.assertEqual(student_res.url, reverse('dashboard'))
+
+    def test_add_edit_delete_renumbering_and_init_yml_sync(self):
+        """Verify adding, editing only target files, deleting case 3 of 10 with safe renumbering, and zero/negative marks."""
+        self.client.login(username='tc_coord', password='CoordPassword123!')
+        manage_url = reverse('manage_problem_test_cases', args=[self.contest.pk, self.problem.pk])
+        pdir = get_problem_dir(self.problem)
+        self.assertTrue((pdir / 'init.yml').exists())
+
+        # Create 10 cases: cases 1..3 Public (marks 0, 1, 2), cases 4..10 Hidden (marks 3 each)
+        sample_cases = [
+            ('0 0\r\n', '0', 0, 'True'),
+            ('5 10', '15', 1, 'True'),
+            ('10 20', '30', 2, 'True'),
+        ] + [
+            (f'{i} {i * 2}', f'{i * 3}', 3, 'False')
+            for i in range(4, 11)
+        ]
+        for idx, (inp, out, marks, is_pub) in enumerate(sample_cases, start=1):
+            get_res = self.client.get(manage_url)
+            self.assertEqual(get_res.context['next_case_number'], idx)
+            post_res = self.client.post(manage_url, {
+                'action': 'add_case',
+                'input_data': inp,
+                'expected_output': out,
+                'marks': str(marks),
+                'is_public': is_pub,
+            })
+            self.assertEqual(post_res.status_code, 302)
+            self.assertEqual((pdir / f'{idx}.in').read_text(encoding='utf-8'), inp.replace('\r\n', '\n'))
+            self.assertEqual((pdir / f'{idx}.out').read_text(encoding='utf-8'), out)
+
+        meta = parse_init_yml(pdir / 'init.yml')
+        self.assertEqual(meta['total_test_cases'], 10)
+        self.assertEqual(meta['public_test_cases'], 3)
+        self.assertEqual(meta['hidden_test_cases'], 7)
+        self.assertEqual(meta['total_marks'], 24)
+        self.assertEqual(len(meta['test_cases']), 10)
+
+        # Confirm UI table omits legacy Type column
+        table_res = self.client.get(manage_url)
+        self.assertContains(table_res, '0 0')
+        self.assertNotContains(table_res, '<th>Type</th>', html=False)
+
+        # Validation rejects negative marks and >10 cases
+        neg_res = self.client.post(manage_url, {
+            'action': 'add_case',
+            'input_data': '1 1',
+            'expected_output': '2',
+            'marks': '-5',
+            'is_public': 'False',
+        })
+        self.assertEqual(neg_res.status_code, 200)
+        self.assertIn('marks', neg_res.context['form'].errors)
+
+        # Edit Case 3: only 3.in, 3.out, and init.yml change (other files stay untouched)
+        case_1_mtime_before = (pdir / '1.in').stat().st_mtime_ns
+        case_4_mtime_before = (pdir / '4.in').stat().st_mtime_ns
+        case3 = ContestTestCase.objects.get(problem=self.problem, order=3)
+        edit_url = reverse('test_case_edit', args=[self.contest.pk, self.problem.pk, case3.pk])
+        edit_res = self.client.post(edit_url, {
+            'input_data': '100 250',
+            'expected_output': '350',
+            'marks': '5',
+            'is_public': 'True',
+        })
+        self.assertEqual(edit_res.status_code, 302)
+        self.assertEqual((pdir / '3.in').read_text(encoding='utf-8'), '100 250')
+        self.assertEqual((pdir / '3.out').read_text(encoding='utf-8'), '350')
+        self.assertEqual((pdir / '1.in').stat().st_mtime_ns, case_1_mtime_before)
+        self.assertEqual((pdir / '4.in').stat().st_mtime_ns, case_4_mtime_before)
+
+        # Delete Case 3 from 10-case problem -> remaining 1..9 cleanly renumbered, 10.in removed
+        del_url = reverse('test_case_delete', args=[self.contest.pk, self.problem.pk, case3.pk])
+        self.assertEqual(self.client.get(del_url).status_code, 200)
+        del_res = self.client.post(del_url)
+        self.assertEqual(del_res.status_code, 302)
+
+        self.assertFalse((pdir / '10.in').exists())
+        self.assertFalse((pdir / '10.out').exists())
+        orders = list(self.problem.test_cases.order_by('order').values_list('order', flat=True))
+        self.assertEqual(orders, list(range(1, 10)))
+        # Old Case 4 ("4 8" -> "12") must now be 3.in / 3.out without data loss
+        self.assertEqual((pdir / '3.in').read_text(encoding='utf-8'), '4 8')
+        self.assertEqual((pdir / '3.out').read_text(encoding='utf-8'), '12')
+        # Old Case 10 ("10 20" -> "30") must now be 9.in / 9.out
+        self.assertEqual((pdir / '9.in').read_text(encoding='utf-8'), '10 20')
+        self.assertEqual((pdir / '9.out').read_text(encoding='utf-8'), '30')
+
+        meta_after = parse_init_yml(pdir / 'init.yml')
+        self.assertEqual(meta_after['total_test_cases'], 9)
+        self.assertEqual(meta_after['public_test_cases'], 2)
+        self.assertEqual(meta_after['hidden_test_cases'], 7)
+        self.assertEqual(meta_after['total_marks'], 22)
+
+    def test_public_samples_preview_and_execution_mode_visibility(self):
+        """Public samples read from disk .in/.out files, exclude hidden data, and enforce Run Code / Run Test / Submit rules."""
+        self.client.login(username='tc_coord', password='CoordPassword123!')
+        manage_url = reverse('manage_problem_test_cases', args=[self.contest.pk, self.problem.pk])
+        self.client.post(manage_url, {
+            'action': 'add_case', 'input_data': '5 10', 'expected_output': '15', 'marks': '1', 'is_public': 'True',
+        })
+        self.client.post(manage_url, {
+            'action': 'add_case', 'input_data': '-99 4', 'expected_output': '-95', 'marks': '4', 'is_public': 'False',
+        })
+
+        # Problem preview displays public samples cleanly and never leaks hidden I/O
+        preview_url = reverse('problem_preview', args=[self.contest.pk, self.problem.pk])
+        preview_res = self.client.get(preview_url)
+        self.assertEqual(preview_res.status_code, 200)
+        self.assertContains(preview_res, 'Sample Input')
+        self.assertContains(preview_res, '5 10')
+        self.assertContains(preview_res, '15')
+        self.assertNotContains(preview_res, '-99 4')
+        self.assertNotContains(preview_res, '-95')
+
+        # Edit public case -> preview sample updates immediately from 1.in/1.out
+        pub_tc = ContestTestCase.objects.get(problem=self.problem, order=1)
+        self.client.post(reverse('test_case_edit', args=[self.contest.pk, self.problem.pk, pub_tc.pk]), {
+            'input_data': '12 8',
+            'expected_output': '20',
+            'marks': '1',
+            'is_public': 'True',
+        })
+        self.assertEqual(get_problem_sample_cases(self.problem)[0]['input_data'], '12 8')
+        preview_res2 = self.client.get(preview_url)
+        self.assertContains(preview_res2, '12 8')
+        self.assertNotContains(preview_res2, '5 10')
+
+        # Execution mode checks
+        self.assertEqual([c['case'] for c in get_execution_test_cases(self.problem, 'run_code')], [1])
+        self.assertEqual([c['case'] for c in get_execution_test_cases(self.problem, 'run_test')], [1, 2])
+        self.assertEqual([c['case'] for c in get_execution_test_cases(self.problem, 'submit')], [1, 2])
+
+        # Evaluate partial score (case 1 passes 1pt, case 2 fails 0pt) & verify hidden I/O stays masked
+        run_code_res = evaluate_execution_outputs(self.problem, {1: '20'}, mode='run_code')
+        self.assertEqual(run_code_res['passed_count'], 1)
+        self.assertEqual(run_code_res['results'][0]['input_data'], '12 8')
+
+        run_test_res = evaluate_execution_outputs(self.problem, {1: '20', 2: '-95'}, mode='run_test')
+        self.assertEqual(run_test_res['passed_count'], 2)
+        self.assertIsNone(run_test_res['results'][1]['input_data'])
+        self.assertIsNone(run_test_res['results'][1]['expected_output'])
+
+        submit_res = evaluate_execution_outputs(self.problem, {1: '20', 2: 'wrong'}, mode='submit')
+        self.assertEqual(submit_res['total_score'], 1)
+        self.assertEqual(submit_res['max_score'], 5)
+        self.assertEqual(submit_res['results'][0]['marks_awarded'], 1)
+        self.assertEqual(submit_res['results'][1]['marks_awarded'], 0)
+        self.assertIsNone(submit_res['results'][1]['input_data'])
+        self.assertIsNone(submit_res['results'][1]['expected_output'])
+
+    def test_bulk_csv_upload_and_slug_rename_and_delete_cleanup(self):
+        """CSV bulk import creates .in/.out + init.yml; problem slug rename moves directory; delete cleans folder."""
+        self.client.login(username='tc_coord', password='CoordPassword123!')
+        manage_url = reverse('manage_problem_test_cases', args=[self.contest.pk, self.problem.pk])
+
+        # Download sample CSV
+        sample_res = self.client.get(reverse('download_testcase_csv_sample', args=[self.contest.pk, self.problem.pk]))
+        self.assertEqual(sample_res.status_code, 200)
+        self.assertIn('expected_output', sample_res.content.decode('utf-8'))
+
+        csv_body = "input,expected_output,marks,visibility\n1 2,3,1,public\n4 5,9,2,hidden\n-1 1,0,3,hidden\n"
+        uploaded = SimpleUploadedFile('cases.csv', csv_body.encode('utf-8'), content_type='text/csv')
+        res = self.client.post(manage_url, {
+            'action': 'import_csv',
+            'csv_file': uploaded,
+        })
+        self.assertEqual(res.status_code, 302)
+        pdir = get_problem_dir(self.problem)
+        self.assertEqual((pdir / '2.in').read_text(encoding='utf-8'), '4 5')
+        self.assertEqual(parse_init_yml(pdir / 'init.yml')['total_marks'], 6)
+
+        # Reject invalid CSV (exceeding public limit)
+        bad_csv = "input,expected_output,marks,visibility\n1,1,1,public\n2,2,1,public\n3,3,1,public\n"
+        bad_upload = SimpleUploadedFile('bad.csv', bad_csv.encode('utf-8'), content_type='text/csv')
+        bad_res = self.client.post(manage_url, {'action': 'import_csv', 'csv_file': bad_upload})
+        self.assertEqual(bad_res.status_code, 200)
+        self.assertEqual(self.problem.test_cases.count(), 3)
+
+        # Rename slug moves folder cleanly
+        old_dir = pdir
+        self.problem.slug = 'sum-of-two-numbers-v2'
+        self.problem.save()
+        new_dir = get_problem_dir(self.problem)
+        self.assertFalse(old_dir.exists())
+        self.assertTrue((new_dir / '1.in').exists())
+        self.assertTrue((new_dir / 'init.yml').exists())
+
+        # Deleting problem removes directory cleanly
+        self.problem.delete()
+        self.assertFalse(new_dir.exists())

@@ -135,7 +135,23 @@
               </td>
               <td class="fw-bold tabular-nums text-dark">{{ problem.sum_marks }}</td>
               <td class="text-end pe-4">
-                <div class="d-inline-flex gap-1">
+                <div class="d-inline-flex flex-wrap justify-content-end gap-1">
+                  <a
+                    href="{% url 'manage_problem_test_cases' contest.pk problem.pk %}"
+                    class="btn btn-sm btn-tce"
+                    aria-label="Manage test cases for {{ problem.title }}"
+                    title="Manage Test Cases"
+                  >
+                    <i class="bi bi-list-check me-1" aria-hidden="true"></i>Test Cases
+                  </a>
+                  <a
+                    href="{% url 'problem_preview' contest.pk problem.pk %}"
+                    class="btn btn-sm btn-outline-dark"
+                    aria-label="Preview {{ problem.title }}"
+                    title="Preview Statement & Public Samples"
+                  >
+                    <i class="bi bi-eye" aria-hidden="true"></i>
+                  </a>
                   <a
                     href="{% url 'problem_edit' contest.pk problem.pk %}"
                     class="btn btn-sm btn-outline-primary"

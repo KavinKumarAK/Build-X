@@ -1,0 +1,54 @@
+{% extends "registration/base.html" %}
+
+{% block content %}
+<div class="mb-3">
+  <nav aria-label="Breadcrumb">
+    <ol class="breadcrumb small mb-0">
+      <li class="breadcrumb-item"><a href="{% url 'dashboard' %}">Dashboard</a></li>
+      <li class="breadcrumb-item"><a href="{% url 'manage_contests' %}">Manage Contests</a></li>
+      <li class="breadcrumb-item"><a href="{% url 'manage_contest_problems' contest.pk %}">{{ contest.Contest_Name }} Problems</a></li>
+      <li class="breadcrumb-item"><a href="{% url 'manage_problem_test_cases' contest.pk problem.pk %}">{{ problem.title }} Test Cases</a></li>
+      <li class="breadcrumb-item active" aria-current="page">Delete Case #{{ test_case.order }}</li>
+    </ol>
+  </nav>
+</div>
+
+<div class="row justify-content-center">
+  <div class="col-md-8 col-lg-6">
+    <div class="card card-modern p-4 p-md-5 border-danger-subtle">
+      <div class="d-flex align-items-center gap-3 mb-3">
+        <div class="rounded-circle bg-danger-subtle text-danger d-flex align-items-center justify-content-center flex-shrink-0" style="width: 48px; height: 48px;">
+          <i class="bi bi-exclamation-triangle-fill fs-4" aria-hidden="true"></i>
+        </div>
+        <div>
+          <h1 class="h4 mb-0">Delete Test Case #{{ test_case.order }}</h1>
+          <p class="text-muted small mb-0">Problem: {{ problem.title }}</p>
+        </div>
+      </div>
+
+      <div class="bg-light border rounded p-3 mb-3">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+          <span class="fw-bold font-monospace">Files: {{ test_case.order }}.in / {{ test_case.order }}.out</span>
+          <span class="small fw-semibold tabular-nums">
+            {% if test_case.is_public %}Public{% else %}Hidden{% endif %} &middot; {{ test_case.marks }} mark{{ test_case.marks|pluralize }}
+          </span>
+        </div>
+        <div class="small text-muted mb-1">Input Preview</div>
+        <pre class="bg-white border rounded p-2 mb-2 small font-monospace" style="white-space: pre-wrap; max-height: 6rem; overflow: auto;">{% if test_case.input_data %}{{ test_case.input_data }}{% else %}(Empty){% endif %}</pre>
+        <div class="small text-muted mb-1">Expected Output Preview</div>
+        <pre class="bg-white border rounded p-2 mb-0 small font-monospace" style="white-space: pre-wrap; max-height: 6rem; overflow: auto;">{{ test_case.expected_output }}</pre>
+      </div>
+
+      <p class="small text-muted mb-4">
+        Deleting Case #{{ test_case.order }} will remove <code translate="no">{{ test_case.order }}.in</code> and <code translate="no">{{ test_case.order }}.out</code>, {% if total_cases > 1 %}safely renumber the remaining cases from 1 to {{ total_cases|add:"-1" }}{% else %}clear the testcase list{% endif %}, update <code translate="no">init.yml</code>, and recalculate total marks.
+      </p>
+
+      <form method="post" class="d-flex justify-content-end gap-2">
+        {% csrf_token %}
+        <a href="{% url 'manage_problem_test_cases' contest.pk problem.pk %}" class="btn btn-outline-secondary">Cancel</a>
+        <button type="submit" class="btn btn-danger">Delete Test Case</button>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}
