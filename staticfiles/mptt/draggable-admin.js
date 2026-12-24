@@ -94,7 +94,7 @@ django.jQuery(function ($) {
         treeNode(key).addClass("children")
       })
 
-      $("div.drag-handle").bind("mousedown", function (event) {
+      $("div.drag-handle").on("mousedown", function (event) {
         var BEFORE = "before"
         var AFTER = "after"
         var CHILD = "child"
@@ -104,10 +104,22 @@ django.jQuery(function ($) {
         var moveTo = new Object()
         var resultListWidth = $("#result_list").width()
 
+        function stopDragging() {
+          $("#drag-line").remove()
+          $("#ghost").remove()
+          $("body")
+            .removeClass("dragging")
+            .enableSelection()
+            .off(".mpttDrag")
+        }
+
+        // Guard against handlers left over from a drag which never ended
+        stopDragging()
+
         $("body")
           .addClass("dragging")
           .disableSelection()
-          .bind("mousemove", function (event) {
+          .on("mousemove.mpttDrag", function (event) {
             // Remove focus
             originalRow.blur()
 
@@ -211,20 +223,14 @@ django.jQuery(function ($) {
             })
           })
 
-        $("body").keydown(function (event) {
-          if (event.which == "27") {
-            $("#drag-line").remove()
-            $("#ghost").remove()
-            $("body")
-              .removeClass("dragging")
-              .enableSelection()
-              .unbind("mousemove")
-              .unbind("mouseup")
+        $("body").on("keydown.mpttDrag", function (event) {
+          if (event.which == 27) {
+            stopDragging()
             event.preventDefault()
           }
         })
 
-        $("body").bind("mouseup", function () {
+        $("body").on("mouseup.mpttDrag", function () {
           if (moveTo.relativeTo) {
             var cutItem = originalRow.find(".tree-node").data("pk")
             var pastedOn = moveTo.relativeTo.find(".tree-node").data("pk")
@@ -262,16 +268,14 @@ django.jQuery(function ($) {
                 },
                 method: "POST",
               })
-            } else {
-              $("#drag-line").remove()
-              $("#ghost").remove()
+              $("body")
+                .removeClass("dragging")
+                .enableSelection()
+                .off(".mpttDrag")
+              return
             }
-            $("body")
-              .removeClass("dragging")
-              .enableSelection()
-              .unbind("mousemove")
-              .unbind("mouseup")
           }
+          stopDragging()
         })
       })
 

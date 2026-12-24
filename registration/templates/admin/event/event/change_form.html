@@ -1,0 +1,26 @@
+{% extends "admin/change_form.html" %}
+
+{% block admin_change_form_document_ready %}
+{{ block.super }}
+<script>
+  (function () {
+    const modeSelect = document.getElementById('id_event_mode');
+    const venueRow = document.querySelector('.form-row.field-venue, .field-venue');
+    const venueInput = document.getElementById('id_venue');
+    if (!modeSelect || !venueRow) return;
+
+    function toggleAdminVenue(clearValue) {
+      const isOnline = modeSelect.value === 'online';
+      venueRow.style.display = isOnline ? 'none' : '';
+      if (isOnline && clearValue && venueInput) {
+        venueInput.value = '';
+      }
+    }
+
+    toggleAdminVenue(false);
+    modeSelect.addEventListener('change', function () {
+      toggleAdminVenue(true);
+    });
+  })();
+</script>
+{% endblock %}

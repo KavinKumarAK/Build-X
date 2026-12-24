@@ -21,6 +21,9 @@
         </div>
         {% if is_edit %}
           <div class="d-flex flex-wrap gap-2">
+            <a href="{% url 'contest_problem_configure' contest.pk %}" class="btn btn-sm btn-tce">
+              <i class="bi bi-gear me-1" aria-hidden="true"></i>Configure Problems
+            </a>
             <a href="{% url 'manage_contest_problems' contest.pk %}" class="btn btn-sm btn-outline-dark">
               <i class="bi bi-code-square me-1" aria-hidden="true"></i>Problems ({{ contest.problem_count }})
             </a>
@@ -145,6 +148,111 @@
         </div>
       </form>
     </div>
+
+    {% if is_edit %}
+    <!-- Select & Configure Problems for this Contest -->
+    <div class="card card-modern p-4 p-md-5 mt-4">
+      <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 pb-3 mb-4 border-bottom">
+        <div>
+          <h2 class="h4 mb-1">Select &amp; Configure Contest Problems</h2>
+          <p class="text-muted small mb-0">Pick a problem in {{ contest.Contest_Name }} to configure its options, or select an existing problem from another contest.</p>
+        </div>
+        <a href="{% url 'problem_create' contest.pk %}" class="btn btn-sm btn-outline-tce">
+          <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Create New Problem
+        </a>
+      </div>
+
+      <div class="row g-4">
+        {% if contest_problems %}
+          <div class="col-md-6">
+            <form method="get" action="{% url 'contest_problem_configure' contest.pk %}" class="p-3 bg-light border rounded h-100 d-flex flex-column justify-content-between gap-2">
+              <div>
+                <label for="contestSelectProblem" class="form-label fw-semibold small">Configure Problem in {{ contest.Contest_Name }}</label>
+                <select id="contestSelectProblem" name="problem" class="form-select">
+                  {% for p in contest_problems %}
+                    <option value="{{ p.pk }}">
+                      #{{ p.order }} — {{ p.title }} ({{ p.pub_cases }}P / {{ p.hid_cases }}H, {{ p.sum_marks }} marks)
+                    </option>
+                  {% endfor %}
+                </select>
+              </div>
+              <div class="d-grid">
+                <button type="submit" class="btn btn-dark btn-sm">Configure Selected Problem</button>
+              </div>
+            </form>
+          </div>
+        {% endif %}
+
+        {% if importable_count > 0 %}
+          <div class="{% if contest_problems %}col-md-6{% else %}col-12{% endif %}">
+            <form method="post" action="{% url 'problem_import' contest.pk %}" class="p-3 bg-light border rounded h-100 d-flex flex-column justify-content-between gap-2">
+              {% csrf_token %}
+              <div>
+                <label for="contestImportProblem" class="form-label fw-semibold small">Select Existing Problem to Add to Contest</label>
+                <select id="contestImportProblem" name="source_problem" class="form-select" required>
+                  <option value="">Choose an existing problem…</option>
+                  {% for choice_val, choice_label in import_form.fields.source_problem.choices %}
+                    {% if choice_val %}
+                      <option value="{{ choice_val }}">{{ choice_label }}</option>
+                    {% endif %}
+                  {% endfor %}
+                </select>
+                <div class="form-check form-switch mt-2">
+                  <input type="checkbox" name="is_active" id="contestImportActive" class="form-check-input" role="switch" checked>
+                  <label for="contestImportActive" class="form-check-label small">Enable immediately in this contest</label>
+                </div>
+              </div>
+              <div class="d-grid">
+                <button type="submit" class="btn btn-tce btn-sm">Add &amp; Configure Problem</button>
+              </div>
+            </form>
+          </div>
+        {% endif %}
+      </div>
+
+      {% if contest_problems %}
+        <div class="table-responsive mt-4">
+          <table class="table table-sm table-hover manage-table mb-0">
+            <thead class="table-light">
+              <tr>
+                <th scope="col">Order</th>
+                <th scope="col">Problem</th>
+                <th scope="col">Status</th>
+                <th scope="col">Limits</th>
+                <th scope="col">Cases</th>
+                <th scope="col">Marks</th>
+                <th scope="col" class="text-end">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for p in contest_problems %}
+                <tr>
+                  <td class="font-monospace tabular-nums fw-bold text-muted">#{{ p.order }}</td>
+                  <td class="fw-semibold text-dark">{{ p.title }}</td>
+                  <td>
+                    {% if p.is_active %}
+                      <span class="badge-open">Active</span>
+                    {% else %}
+                      <span class="badge-closed">Hidden</span>
+                    {% endif %}
+                  </td>
+                  <td class="small tabular-nums">{{ p.time_limit_ms }} ms / {{ p.memory_limit_mb }} MB</td>
+                  <td class="small tabular-nums">{{ p.pub_cases }}P / {{ p.hid_cases }}H</td>
+                  <td class="fw-bold tabular-nums">{{ p.sum_marks }}</td>
+                  <td class="text-end">
+                    <div class="d-inline-flex gap-1">
+                      <a href="{% url 'problem_configure' contest.pk p.pk %}" class="btn btn-sm btn-outline-primary">Configure</a>
+                      <a href="{% url 'manage_problem_test_cases' contest.pk p.pk %}" class="btn btn-sm btn-outline-dark">Test Cases</a>
+                    </div>
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% endif %}
+    </div>
+    {% endif %}
   </div>
 </div>
 {% endblock %}

@@ -1,9 +1,11 @@
+from datetime import datetime
+
 from django import forms
 from django.core.exceptions import ValidationError
 from django.utils import timezone
 from django.utils.text import slugify
 
-from .models import Contest, Problem, ProblemStarterCode, TestCase, get_test_case_limits
+from .models import Contest, Event, Problem, ProblemStarterCode, TestCase, get_test_case_limits
 
 
 DATETIME_INPUT_FORMATS = ['%Y-%m-%dT%H:%M', '%Y-%m-%d %H:%M:%S', '%Y-%m-%d %H:%M']
@@ -176,7 +178,195 @@ class ContestManageForm(forms.ModelForm):
         return cleaned_data
 
 
-class ProblemManageForm(forms.ModelForm):
+class EventManageForm(forms.ModelForm):
+    """Form for admins and club coordinators to create or edit club events."""
+
+    MAX_POSTER_SIZE_BYTES = 5 * 1024 * 1024
+
+    Event_Date = forms.DateField(
+        required=False,
+        label="Event Date",
+        widget=forms.DateInput(attrs={'type': 'date', 'class': 'form-control'}, format='%Y-%m-%d'),
+        input_formats=['%Y-%m-%d', '%Y-%m-%dT%H:%M', '%Y-%m-%d %H:%M:%S', '%Y-%m-%d %H:%M'],
+        help_text="Defaults to today if left blank.",
+    )
+    event_mode = forms.ChoiceField(
+        choices=Event.MODE_CHOICES,
+        required=False,
+        initial=Event.MODE_OFFLINE,
+        label="Event Mode",
+        widget=forms.Select(attrs={'class': 'form-select'}),
+        help_text="Choose Offline (with venue) or Online (no venue required).",
+    )
+    start_time = forms.TimeField(
+        required=False,
+        label="Start Time",
+        widget=forms.TimeInput(attrs={'type': 'time', 'class': 'form-control'}, format='%H:%M'),
+        input_formats=['%H:%M', '%H:%M:%S'],
+        help_text="Event start time.",
+    )
+
+    class Meta:
+        model = Event
+        fields = [
+            'Event_Name',
+            'event_mode',
+            'Event_State',
+            'Event_Date',
+            'end_time',
+            'venue',
+            'Event_Link',
+            'Event_Poster',
+            'poster_image',
+            'Event_Description',
+            'Event_Rich_Description',
+            'additional_details',
+        ]
+        labels = {
+            'Event_Name': 'Event Name',
+            'event_mode': 'Event Mode',
+            'Event_State': 'Active / Open for Registration',
+            'end_time': 'End Time',
+            'venue': 'Venue',
+            'Event_Link': 'Google Form Registration Link',
+            'Event_Poster': 'Cover Image URL',
+            'poster_image': 'Event Poster (Upload from Device)',
+            'Event_Description': 'Short Details',
+            'Event_Rich_Description': 'Full Overview (Details Popup)',
+            'additional_details': 'Additional Details (Details Popup)',
+        }
+        widgets = {
+            'Event_Name': forms.TextInput(attrs={
+                'class': 'form-control',
+                'placeholder': 'e.g., Django & Cloud Workshop…',
+            }),
+            'Event_State': forms.CheckboxInput(attrs={
+                'class': 'form-check-input',
+                'role': 'switch',
+            }),
+            'end_time': forms.TimeInput(
+                attrs={'type': 'time', 'class': 'form-control'},
+                format='%H:%M',
+            ),
+            'venue': forms.TextInput(attrs={
+                'class': 'form-control',
+                'placeholder': 'e.g., CSE Seminar Hall, Main Auditorium…',
+            }),
+            'Event_Link': forms.URLInput(attrs={
+                'class': 'form-control',
+                'placeholder': 'https://docs.google.com/forms/… or https://forms.gle/…',
+            }),
+            'Event_Poster': forms.URLInput(attrs={
+                'class': 'form-control',
+                'placeholder': 'https://images.unsplash.com/… (normal landscape banner)',
+            }),
+            'poster_image': forms.ClearableFileInput(attrs={
+                'class': 'form-control',
+                'accept': 'image/*',
+            }),
+            'Event_Description': forms.Textarea(attrs={
+                'class': 'form-control',
+                'rows': 3,
+                'placeholder': 'Short summary shown on the Events card…',
+            }),
+            'additional_details': forms.Textarea(attrs={
+                'class': 'form-control',
+                'rows': 4,
+                'placeholder': 'Speakers, prerequisites, topics covered, rules, or coordinator instructions…',
+            }),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['Event_Link'].required = False
+        if self.instance and self.instance.pk and self.instance.Event_Date:
+            local_dt = (
+                timezone.localtime(self.instance.Event_Date)
+                if timezone.is_aware(self.instance.Event_Date)
+                else self.instance.Event_Date
+            )
+            self.initial.setdefault('Event_Date', local_dt.date())
+            self.initial.setdefault('start_time', local_dt.time().replace(second=0, microsecond=0))
+        elif not self.is_bound:
+            now_local = timezone.localtime(timezone.now())
+            self.initial.setdefault('Event_Date', now_local.date())
+            self.initial.setdefault('start_time', now_local.time().replace(second=0, microsecond=0))
+
+    def clean_poster_image(self):
+        poster = self.cleaned_data.get('poster_image')
+        if poster and hasattr(poster, 'size') and poster.size > self.MAX_POSTER_SIZE_BYTES:
+            raise ValidationError("Poster image file size must be 5 MB or smaller.")
+        return poster
+
+    def clean_Event_Link(self):
+        link = (self.cleaned_data.get('Event_Link') or '').strip()
+        if link and Event.is_meeting_link(link):
+            raise ValidationError(
+                "Please enter a Google Form registration link (e.g., forms.gle or docs.google.com/forms), "
+                "not a meeting link like Google Meet."
+            )
+        return link
+
+    def clean_event_mode(self):
+        return self.cleaned_data.get('event_mode') or Event.MODE_OFFLINE
+
+    def clean(self):
+        cleaned_data = super().clean()
+        if cleaned_data.get('event_mode') == Event.MODE_ONLINE:
+            cleaned_data['venue'] = ''
+        existing_dt = None
+        if self.instance and self.instance.pk and self.instance.Event_Date:
+            existing_dt = (
+                timezone.localtime(self.instance.Event_Date)
+                if timezone.is_aware(self.instance.Event_Date)
+                else self.instance.Event_Date
+            )
+
+        now_local = timezone.localtime(timezone.now())
+        chosen_date = cleaned_data.get('Event_Date') or (existing_dt.date() if existing_dt else now_local.date())
+        chosen_start = cleaned_data.get('start_time')
+        explicit_start = chosen_start is not None
+        if not chosen_start:
+            chosen_start = (
+                existing_dt.time().replace(second=0, microsecond=0)
+                if existing_dt
+                else now_local.time().replace(second=0, microsecond=0)
+            )
+
+        end_time = cleaned_data.get('end_time')
+        if explicit_start and end_time and end_time <= chosen_start:
+            self.add_error('end_time', "End time must be after start time.")
+
+        cleaned_data['Event_Date'] = timezone.make_aware(
+            datetime.combine(chosen_date, chosen_start),
+            timezone.get_current_timezone(),
+        )
+        return cleaned_data
+
+
+class _ProblemLimitsValidationMixin:
+    """Shared validation for problem ordering, execution time, and memory limits."""
+
+    def clean_order(self):
+        order = self.cleaned_data.get('order')
+        if order is None or order < 1:
+            raise ValidationError("Display order must be 1 or greater.")
+        return order
+
+    def clean_time_limit_ms(self):
+        limit = self.cleaned_data.get('time_limit_ms')
+        if limit is None or limit < 100:
+            raise ValidationError("Time limit must be at least 100 ms.")
+        return limit
+
+    def clean_memory_limit_mb(self):
+        limit = self.cleaned_data.get('memory_limit_mb')
+        if limit is None or limit < 16:
+            raise ValidationError("Memory limit must be at least 16 MB.")
+        return limit
+
+
+class ProblemManageForm(_ProblemLimitsValidationMixin, forms.ModelForm):
     """Form for admins and club coordinators to add or edit coding problems."""
 
     def __init__(self, *args, contest=None, **kwargs):
@@ -246,24 +436,6 @@ class ProblemManageForm(forms.ModelForm):
             }),
         }
 
-    def clean_order(self):
-        order = self.cleaned_data.get('order')
-        if order is None or order < 1:
-            raise ValidationError("Display order must be 1 or greater.")
-        return order
-
-    def clean_time_limit_ms(self):
-        limit = self.cleaned_data.get('time_limit_ms')
-        if limit is None or limit < 100:
-            raise ValidationError("Time limit must be at least 100 ms.")
-        return limit
-
-    def clean_memory_limit_mb(self):
-        limit = self.cleaned_data.get('memory_limit_mb')
-        if limit is None or limit < 16:
-            raise ValidationError("Memory limit must be at least 16 MB.")
-        return limit
-
     def clean_slug(self):
         raw_slug = (self.cleaned_data.get('slug') or '').strip()
         if not raw_slug:
@@ -278,6 +450,106 @@ class ProblemManageForm(forms.ModelForm):
             if qs.exists():
                 raise ValidationError("Another problem in this contest already uses this slug.")
         return normalized
+
+
+class _ProblemBankChoiceField(forms.ModelChoiceField):
+    """Readable option labels for reusable problems from other contests."""
+
+    def label_from_instance(self, obj):
+        pub_count = getattr(obj, 'pub_cases', obj.public_test_cases.count())
+        hid_count = getattr(obj, 'hid_cases', obj.hidden_test_cases.count())
+        marks = getattr(obj, 'sum_marks', obj.total_marks)
+        contest_name = obj.contest.Contest_Name if obj.contest_id else 'Unassigned'
+        return (
+            f"{obj.title} ({obj.get_difficulty_display()}) — {contest_name} "
+            f"[{pub_count}P/{hid_count}H, {marks} marks]"
+        )
+
+
+class ProblemImportForm(forms.Form):
+    """Select an existing problem from the club repository to add into a contest."""
+
+    source_problem = _ProblemBankChoiceField(
+        queryset=Problem.objects.none(),
+        label="Select Existing Problem",
+        empty_label="Choose an existing problem to add…",
+        widget=forms.Select(attrs={'class': 'form-select'}),
+    )
+    is_active = forms.BooleanField(
+        required=False,
+        initial=True,
+        label="Enable immediately in this contest",
+        widget=forms.CheckboxInput(attrs={'class': 'form-check-input', 'role': 'switch'}),
+    )
+
+    def __init__(self, *args, contest=None, queryset=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        if queryset is not None:
+            self.fields['source_problem'].queryset = queryset
+        elif contest is not None:
+            self.fields['source_problem'].queryset = Problem.objects.exclude(contest=contest).select_related('contest')
+
+
+class ProblemConfigureForm(_ProblemLimitsValidationMixin, forms.ModelForm):
+    """Configure contest placement, visibility, limits, and language starter code for a problem."""
+
+    is_active = forms.BooleanField(
+        required=False,
+        label="Active in Contest",
+        widget=forms.CheckboxInput(attrs={'class': 'form-check-input', 'role': 'switch'}),
+        help_text="Uncheck to keep the problem saved but hidden from contest participants.",
+    )
+
+    class Meta:
+        model = Problem
+        fields = ['order', 'is_active', 'difficulty', 'time_limit_ms', 'memory_limit_mb']
+        labels = {
+            'order': 'Display Order',
+            'difficulty': 'Difficulty',
+            'time_limit_ms': 'Time Limit (ms)',
+            'memory_limit_mb': 'Memory Limit (MB)',
+        }
+        widgets = {
+            'order': forms.NumberInput(attrs={'class': 'form-control', 'min': 1}),
+            'difficulty': forms.Select(attrs={'class': 'form-select'}),
+            'time_limit_ms': forms.NumberInput(attrs={'class': 'form-control', 'min': 100, 'step': 100}),
+            'memory_limit_mb': forms.NumberInput(attrs={'class': 'form-control', 'min': 16, 'step': 16}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        existing_starters = {}
+        if self.instance and self.instance.pk:
+            existing_starters = {
+                sc.language: sc.starter_code
+                for sc in self.instance.starter_codes.all()
+            }
+        for lang_code, lang_label in ProblemStarterCode.LANGUAGE_CHOICES:
+            field_key = f'starter_{lang_code}'
+            self.fields[field_key] = forms.CharField(
+                required=False,
+                strip=False,
+                initial=existing_starters.get(lang_code, ''),
+                label=f"{lang_label} Starter Code",
+                widget=forms.Textarea(attrs={
+                    'class': 'form-control font-monospace',
+                    'rows': 5,
+                    'spellcheck': 'false',
+                    'placeholder': f'Optional {lang_label} boilerplate shown in the coding editor…',
+                }),
+            )
+
+    def get_starter_fields(self):
+        """Yield (lang_code, lang_label, bound_field) tuples for clean template rendering."""
+        for lang_code, lang_label in ProblemStarterCode.LANGUAGE_CHOICES:
+            yield lang_code, lang_label, self[f'starter_{lang_code}']
+
+    def get_starter_code_map(self):
+        """Return normalized starter code mapping keyed by language code."""
+        return {
+            lang_code: self.cleaned_data.get(f'starter_{lang_code}', '')
+            for lang_code, _ in ProblemStarterCode.LANGUAGE_CHOICES
+        }
 
 
 class TestCaseManageForm(forms.ModelForm):
@@ -366,7 +638,24 @@ class TestCaseManageForm(forms.ModelForm):
         return cleaned
 
 
-class TestCaseCSVUploadForm(forms.Form):
+class _CSVUploadValidationMixin:
+    """Shared CSV file extension and size check for coordinator upload forms."""
+
+    MAX_CSV_SIZE_BYTES = 2 * 1024 * 1024
+
+    def clean_csv_file(self):
+        uploaded = self.cleaned_data.get('csv_file')
+        if not uploaded:
+            raise ValidationError("Choose a CSV file to upload.")
+        if uploaded.size > self.MAX_CSV_SIZE_BYTES:
+            raise ValidationError("CSV file must be 2 MB or smaller.")
+        name = (uploaded.name or '').lower()
+        if not name.endswith('.csv'):
+            raise ValidationError("Upload a valid .csv file.")
+        return uploaded
+
+
+class TestCaseCSVUploadForm(_CSVUploadValidationMixin, forms.Form):
     """Bulk CSV uploader supporting batch public/hidden test cases with individual marks."""
 
     csv_file = forms.FileField(
@@ -381,13 +670,18 @@ class TestCaseCSVUploadForm(forms.Form):
         widget=forms.CheckboxInput(attrs={'class': 'form-check-input'}),
     )
 
-    def clean_csv_file(self):
-        uploaded = self.cleaned_data.get('csv_file')
-        if not uploaded:
-            raise ValidationError("Choose a CSV file to upload.")
-        if uploaded.size > 2 * 1024 * 1024:
-            raise ValidationError("CSV file must be 2 MB or smaller.")
-        name = (uploaded.name or '').lower()
-        if not name.endswith('.csv'):
-            raise ValidationError("Upload a valid .csv file.")
-        return uploaded
+
+class EventParticipantCSVUploadForm(_CSVUploadValidationMixin, forms.Form):
+    """Upload Google Form or spreadsheet CSV responses into an event's participant list."""
+
+    csv_file = forms.FileField(
+        label="Google Form / Participants CSV File",
+        widget=forms.ClearableFileInput(attrs={'class': 'form-control', 'accept': '.csv,text/csv'}),
+        help_text="Download responses as CSV from Google Forms or Google Sheets (Name, Reg No, Department, Email, Phone).",
+    )
+    mark_attended = forms.BooleanField(
+        required=False,
+        initial=False,
+        label="Mark newly imported participants as Attended (ready for certificates)",
+        widget=forms.CheckboxInput(attrs={'class': 'form-check-input'}),
+    )

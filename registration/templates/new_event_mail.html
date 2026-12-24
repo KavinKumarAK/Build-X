@@ -5,11 +5,13 @@ Hello Coders! Hope you are doing good.
 A new exciting Event is up at the Algo Geeks Club,
 
 Event Name: {{cname}}
-
-Event Link: {{link}}
-
-Time: {{date|date:"F d, Y"}} | {{date|time:"h:i A"}}
-
+{% if mode_label %}Mode: {{mode_label}}
+{% endif %}{% if venue %}Venue: {{venue}}
+{% endif %}Date: {{date|date:"F d, Y"}}
+Time: {% if time_range %}{{time_range}}{% else %}{{date|time:"h:i A"}}{% endif %}
+Registration Link: {{link}}
+{% if additional_details %}Additional Details: {{additional_details}}
+{% endif %}
 Wish you all the very best :)
 
 Thanks and Regards,

@@ -92,10 +92,7 @@
           <tbody>
             {% for tc in test_cases %}
               <tr {% if editing_case and editing_case.pk == tc.pk %}class="table-warning"{% endif %}>
-                <td class="ps-4 font-monospace tabular-nums fw-bold text-dark">
-                  <div>{{ tc.order }}</div>
-                  <div class="small text-muted fw-normal">{{ tc.order }}.in / {{ tc.order }}.out</div>
-                </td>
+                <td class="ps-4 font-monospace tabular-nums fw-bold text-dark">{{ tc.order }}</td>
                 <td class="min-w-0" style="max-width: 260px;">
                   <pre class="bg-light border rounded p-2 mb-0 small font-monospace" style="white-space: pre-wrap; max-height: 5.5rem; overflow: auto;">{% if tc.input_data %}{{ tc.input_data }}{% else %}(Empty){% endif %}</pre>
                 </td>

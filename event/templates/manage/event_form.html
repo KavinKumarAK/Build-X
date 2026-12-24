@@ -1,0 +1,233 @@
+{% extends "registration/base.html" %}
+
+{% block content %}
+<div class="mb-3">
+  <nav aria-label="Breadcrumb">
+    <ol class="breadcrumb small mb-0">
+      <li class="breadcrumb-item"><a href="{% url 'dashboard' %}">Dashboard</a></li>
+      <li class="breadcrumb-item"><a href="{% url 'manage_events' %}">Manage Events</a></li>
+      <li class="breadcrumb-item active" aria-current="page">{% if is_edit %}Edit Event{% else %}Create Event{% endif %}</li>
+    </ol>
+  </nav>
+</div>
+
+<div class="row justify-content-center">
+  <div class="col-lg-10">
+    <div class="card card-modern p-4 p-md-5">
+      <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 pb-3 mb-4 border-bottom">
+        <div>
+          <h1 class="h3 mb-1">{% if is_edit %}Edit Event: {{ event_obj.Event_Name }}{% else %}Create New Event{% endif %}</h1>
+          <p class="text-muted small mb-0">Configure schedule, venue, cover photo, device poster upload, Google Form registration, and details.</p>
+        </div>
+        {% if is_edit %}
+          <div class="d-flex flex-wrap gap-2">
+            <a href="{% url 'event_participants' event_obj.pk %}" class="btn btn-sm btn-outline-dark">
+              <i class="bi bi-people me-1" aria-hidden="true"></i>View Participants ({{ event_obj.registration_count }})
+            </a>
+          </div>
+        {% endif %}
+      </div>
+
+      {% include "manage/_form_errors.html" %}
+
+      <form method="post" id="eventManageForm" enctype="multipart/form-data" novalidate>
+        {% csrf_token %}
+
+        <!-- Section 1: Event Identity & Registration -->
+        <h2 class="h5 mb-3">Event Details &amp; Registration</h2>
+        <div class="row g-3 mb-4">
+          <div class="col-md-6">
+            <label for="{{ form.Event_Name.id_for_label }}" class="form-label fw-semibold">{{ form.Event_Name.label }} <span class="text-danger">*</span></label>
+            {{ form.Event_Name }}
+            {% for error in form.Event_Name.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+          </div>
+
+          <div class="col-md-3">
+            <label for="{{ form.event_mode.id_for_label }}" class="form-label fw-semibold">{{ form.event_mode.label }}</label>
+            {{ form.event_mode }}
+            <div class="form-text">{{ form.event_mode.help_text }}</div>
+            {% for error in form.event_mode.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+          </div>
+
+          <div class="col-md-3 d-flex flex-column justify-content-end">
+            <div class="form-check form-switch mb-2">
+              {{ form.Event_State }}
+              <label for="{{ form.Event_State.id_for_label }}" class="form-check-label fw-semibold">{{ form.Event_State.label }}</label>
+            </div>
+          </div>
+
+          <div class="col-md-6" id="venueFieldWrapper">
+            <label for="{{ form.venue.id_for_label }}" class="form-label fw-semibold">{{ form.venue.label }}</label>
+            {{ form.venue }}
+            <div class="form-text">Building, hall, or lab shown on the Events page for offline events.</div>
+            {% for error in form.venue.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+          </div>
+
+          <div class="col-md-6 d-none" id="onlineVenueNotice">
+            <div class="alert alert-info border small mb-0 py-2 px-3">
+              <i class="bi bi-camera-video me-1" aria-hidden="true"></i><strong>Online Event:</strong> No physical venue is needed.
+            </div>
+          </div>
+
+          <div class="col-md-6">
+            <label for="{{ form.Event_Link.id_for_label }}" class="form-label fw-semibold">{{ form.Event_Link.label }}</label>
+            {{ form.Event_Link }}
+            <div class="form-text">Optional Google Form URL (not Google Meet). When provided, the Register button opens this Google Form.</div>
+            {% for error in form.Event_Link.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+          </div>
+        </div>
+
+        <!-- Section 2: Date & Time -->
+        <h2 class="h5 mb-3 pt-3 border-top">Date &amp; Time</h2>
+        <div class="row g-3 mb-4">
+          <div class="col-md-4">
+            <label for="{{ form.Event_Date.id_for_label }}" class="form-label fw-semibold">{{ form.Event_Date.label }}</label>
+            {{ form.Event_Date }}
+            <div class="form-text">{{ form.Event_Date.help_text }}</div>
+            {% for error in form.Event_Date.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+          </div>
+
+          <div class="col-md-4">
+            <label for="{{ form.start_time.id_for_label }}" class="form-label fw-semibold">{{ form.start_time.label }}</label>
+            {{ form.start_time }}
+            <div class="form-text">{{ form.start_time.help_text }}</div>
+            {% for error in form.start_time.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+          </div>
+
+          <div class="col-md-4">
+            <label for="{{ form.end_time.id_for_label }}" class="form-label fw-semibold">{{ form.end_time.label }}</label>
+            {{ form.end_time }}
+            <div class="form-text">Optional end time (e.g., 12:30 PM).</div>
+            {% for error in form.end_time.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+          </div>
+        </div>
+
+        <!-- Section 3: Cover Image & Event Poster -->
+        <h2 class="h5 mb-3 pt-3 border-top">Cover Image &amp; Event Poster</h2>
+        <div class="row g-3 mb-4 align-items-start">
+          <div class="col-md-6">
+            <label for="{{ form.Event_Poster.id_for_label }}" class="form-label fw-semibold">{{ form.Event_Poster.label }}</label>
+            {{ form.Event_Poster }}
+            <div class="form-text">Normal landscape photo displayed at the top of the card on the Events page (optional).</div>
+            {% for error in form.Event_Poster.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+            <div id="coverPreviewBox" class="border rounded bg-light p-2 text-center mt-2 {% if not is_edit or not event_obj.cover_image_url %}d-none{% endif %}">
+              <div class="small text-muted fw-semibold mb-1">Cover Photo Preview</div>
+              <img
+                id="coverPreviewImg"
+                src="{% if is_edit and event_obj.cover_image_url %}{{ event_obj.cover_image_url }}{% endif %}"
+                alt="{% if is_edit %}Cover photo for {{ event_obj.Event_Name }}{% else %}Cover photo preview{% endif %}"
+                class="img-fluid rounded"
+                style="max-height: 120px; object-fit: cover;"
+              >
+            </div>
+          </div>
+
+          <div class="col-md-6">
+            <label for="{{ form.poster_image.id_for_label }}" class="form-label fw-semibold">{{ form.poster_image.label }}</label>
+            {{ form.poster_image }}
+            <div class="form-text">Upload the event flyer from your device (JPG, PNG, or WebP, max 5&nbsp;MB). Shown via the Poster button on Events.</div>
+            {% for error in form.poster_image.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+            <div id="posterPreviewBox" class="border rounded bg-light p-2 text-center mt-2 {% if not is_edit or not event_obj.poster_url %}d-none{% endif %}">
+              <div class="small text-muted fw-semibold mb-1">Uploaded Poster Preview</div>
+              <img
+                id="posterPreviewImg"
+                src="{% if is_edit and event_obj.poster_url %}{{ event_obj.poster_url }}{% endif %}"
+                alt="{% if is_edit %}Poster preview for {{ event_obj.Event_Name }}{% else %}Selected event poster preview{% endif %}"
+                class="img-fluid rounded"
+                style="max-height: 140px; object-fit: contain;"
+              >
+            </div>
+          </div>
+        </div>
+
+        <!-- Section 4: Descriptions & Additional Details -->
+        <h2 class="h5 mb-3 pt-3 border-top">Overview &amp; Additional Details</h2>
+        <div class="row g-3 mb-4">
+          <div class="col-12">
+            <label for="{{ form.Event_Description.id_for_label }}" class="form-label fw-semibold">{{ form.Event_Description.label }}</label>
+            {{ form.Event_Description }}
+            <div class="form-text">Short summary displayed directly on the Events card.</div>
+            {% for error in form.Event_Description.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+          </div>
+          <div class="col-12">
+            <label for="{{ form.Event_Rich_Description.id_for_label }}" class="form-label fw-semibold">{{ form.Event_Rich_Description.label }}</label>
+            <div>{{ form.Event_Rich_Description }}</div>
+            {% for error in form.Event_Rich_Description.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+          </div>
+          <div class="col-12">
+            <label for="{{ form.additional_details.id_for_label }}" class="form-label fw-semibold">{{ form.additional_details.label }}</label>
+            {{ form.additional_details }}
+            <div class="form-text">Include speakers, prerequisites, topics, team rules, or items to bring — displayed in the Details popup.</div>
+            {% for error in form.additional_details.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+          </div>
+        </div>
+
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-3 border-top">
+          <a href="{% url 'manage_events' %}" class="btn btn-outline-secondary">Cancel</a>
+          <button type="submit" id="saveEventBtn" class="btn btn-tce px-4">
+            {% if is_edit %}Save Changes{% else %}Create Event{% endif %}
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+{{ form.media }}
+<script>
+  (function () {
+    const posterInput = document.getElementById('{{ form.poster_image.id_for_label }}');
+    const posterPreviewBox = document.getElementById('posterPreviewBox');
+    const posterPreviewImg = document.getElementById('posterPreviewImg');
+    if (posterInput && posterPreviewBox && posterPreviewImg) {
+      posterInput.addEventListener('change', function () {
+        const file = posterInput.files && posterInput.files[0];
+        if (!file) return;
+        posterPreviewImg.src = URL.createObjectURL(file);
+        posterPreviewBox.classList.remove('d-none');
+      });
+    }
+
+    const coverInput = document.getElementById('{{ form.Event_Poster.id_for_label }}');
+    const coverPreviewBox = document.getElementById('coverPreviewBox');
+    const coverPreviewImg = document.getElementById('coverPreviewImg');
+    if (coverInput && coverPreviewBox && coverPreviewImg) {
+      coverInput.addEventListener('change', function () {
+        const url = coverInput.value.trim();
+        if (url) {
+          coverPreviewImg.src = url;
+          coverPreviewBox.classList.remove('d-none');
+        } else {
+          coverPreviewBox.classList.add('d-none');
+        }
+      });
+    }
+
+    const modeSelect = document.getElementById('{{ form.event_mode.id_for_label }}');
+    const venueWrapper = document.getElementById('venueFieldWrapper');
+    const venueInput = document.getElementById('{{ form.venue.id_for_label }}');
+    const onlineNotice = document.getElementById('onlineVenueNotice');
+    if (modeSelect && venueWrapper && venueInput && onlineNotice) {
+      function syncVenueVisibility(clearOnOnline) {
+        const isOnline = modeSelect.value === 'online';
+        venueWrapper.classList.toggle('d-none', isOnline);
+        onlineNotice.classList.toggle('d-none', !isOnline);
+        if (isOnline && clearOnOnline) {
+          venueInput.value = '';
+        }
+      }
+      syncVenueVisibility(false);
+      modeSelect.addEventListener('change', function () {
+        syncVenueVisibility(true);
+      });
+    }
+  })();
+</script>
+{% if is_edit %}
+  {% include "manage/_unsaved_guard_script.html" with form_id="eventManageForm" submit_btn_id="saveEventBtn" loading_text="Saving…" %}
+{% else %}
+  {% include "manage/_unsaved_guard_script.html" with form_id="eventManageForm" submit_btn_id="saveEventBtn" loading_text="Creating…" %}
+{% endif %}
+{% endblock %}

@@ -1,5 +1,5 @@
 /* ==========================================================================
-   TCE CODERS CLUB — MODERN DARK THEME FOR DJANGO ADMIN
+   ALGO GEEKS CLUB — MODERN DARK THEME FOR DJANGO ADMIN
    High-contrast, eye-friendly, modern dark palette for backend administration
    ========================================================================== */
 
@@ -242,23 +242,57 @@ fieldset h2 {
 
 /* --- INPUTS, SELECTS, TEXTAREAS --- */
 input[type="text"], input[type="password"], input[type="email"],
-input[type="url"], input[type="number"], select, textarea {
+input[type="url"], input[type="number"], input[type="datetime-local"],
+input[type="date"], input[type="time"], select, textarea {
   border: 1px solid #475569 !important;
   border-radius: 6px !important;
   padding: 9px 12px !important;
   font-size: 0.9rem !important;
   color: #F8FAFC !important;
   background-color: var(--admin-bg-input) !important;
-  transition: all 0.2s ease !important;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease !important;
   font-family: inherit !important;
   box-sizing: border-box !important;
 }
 
-input[type="text"]:focus, input[type="password"]:focus, select:focus, textarea:focus {
+input[type="text"]:focus, input[type="password"]:focus,
+input[type="email"]:focus, input[type="url"]:focus, input[type="number"]:focus,
+input[type="datetime-local"]:focus, input[type="date"]:focus, input[type="time"]:focus,
+select:focus, textarea:focus {
   border-color: #F87171 !important;
   box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.3) !important;
   outline: none !important;
   background-color: #131C2E !important;
+}
+
+.inline-group td textarea {
+  min-height: 60px !important;
+  max-height: 140px !important;
+  width: 100% !important;
+  min-width: 180px !important;
+}
+
+.admin-quick-nav {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: 16px;
+}
+
+.admin-quick-nav a {
+  background: rgba(245, 158, 11, 0.16) !important;
+  color: #FDE68A !important;
+  border: 1px solid rgba(245, 158, 11, 0.35) !important;
+  padding: 4px 10px !important;
+  border-radius: 6px !important;
+  font-size: 0.8rem !important;
+  font-weight: 600 !important;
+  text-decoration: none !important;
+}
+
+.admin-quick-nav a:hover {
+  background: rgba(245, 158, 11, 0.28) !important;
+  color: #FFFFFF !important;
 }
 
 /* --- THE PERMISSIONS DUAL SELECTOR WIDGET (/admin/auth/group/add/) --- */

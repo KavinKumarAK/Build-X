@@ -1,0 +1,49 @@
+{% extends "registration/base.html" %}
+
+{% block content %}
+<div class="mb-3">
+  <nav aria-label="Breadcrumb">
+    <ol class="breadcrumb small mb-0">
+      <li class="breadcrumb-item"><a href="{% url 'dashboard' %}">Dashboard</a></li>
+      <li class="breadcrumb-item"><a href="{% url 'manage_events' %}">Manage Events</a></li>
+      <li class="breadcrumb-item active" aria-current="page">Delete Event</li>
+    </ol>
+  </nav>
+</div>
+
+<div class="row justify-content-center">
+  <div class="col-md-8 col-lg-6">
+    <div class="card card-modern p-4 p-md-5 border-danger-subtle">
+      <div class="d-flex align-items-center gap-3 mb-3">
+        <div class="rounded-circle bg-danger-subtle text-danger d-flex align-items-center justify-content-center flex-shrink-0" style="width: 48px; height: 48px;">
+          <i class="bi bi-exclamation-triangle-fill fs-4" aria-hidden="true"></i>
+        </div>
+        <div>
+          <h1 class="h4 mb-0">Delete Event</h1>
+          <p class="text-muted small mb-0">This action removes the event permanently.</p>
+        </div>
+      </div>
+
+      <div class="bg-light border rounded p-3 mb-3">
+        <div class="fw-bold text-dark">{{ event_obj.Event_Name }}</div>
+        <div class="small text-muted tabular-nums mt-1">
+          Status: {% if event_obj.Event_State %}Active{% else %}Closed{% endif %} &middot; Mode: {{ event_obj.get_event_mode_display }} &middot; Date: {{ event_obj.Event_Date|date:"M d, Y" }} ({{ event_obj.formatted_time_range }}){% if not event_obj.is_online and event_obj.venue %} &middot; Venue: {{ event_obj.venue }}{% endif %}
+        </div>
+        <div class="small text-muted tabular-nums mt-1">
+          Linked Registrations: <strong>{{ linked_registrations_count }}</strong>
+        </div>
+      </div>
+
+      <p class="small text-muted mb-4">
+        Existing student registration records and any issued certificates will remain preserved in history, but the event itself will no longer appear on the Events page.
+      </p>
+
+      <form method="post" class="d-flex justify-content-end gap-2">
+        {% csrf_token %}
+        <a href="{% url 'manage_events' %}" class="btn btn-outline-secondary">Cancel</a>
+        <button type="submit" class="btn btn-danger">Delete Event</button>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

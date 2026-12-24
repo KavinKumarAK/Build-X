@@ -20,6 +20,26 @@ urlpatterns = [
     path('', event_views.home, name='home'),
     path('events/', event_views.events, name='events'),
     path('contests/', event_views.contests, name='contests'),
+    path('manage/events/', event_views.manage_events, name='manage_events'),
+    path('manage/events/create/', event_views.event_create, name='event_create'),
+    path('manage/events/<int:pk>/edit/', event_views.event_edit, name='event_edit'),
+    path('manage/events/<int:pk>/delete/', event_views.event_delete, name='event_delete'),
+    path('manage/events/<int:pk>/participants/', event_views.event_participants, name='event_participants'),
+    path(
+        'manage/events/<int:pk>/participants/<int:reg_id>/toggle-attendance/',
+        event_views.toggle_event_participant_attendance,
+        name='toggle_event_participant_attendance',
+    ),
+    path(
+        'manage/events/<int:pk>/participants/export/',
+        event_views.export_event_participants_csv,
+        name='export_event_participants_csv',
+    ),
+    path(
+        'manage/events/<int:pk>/participants/csv-sample/',
+        event_views.download_event_participants_csv_sample,
+        name='download_event_participants_csv_sample',
+    ),
     path('manage/contests/', event_views.manage_contests, name='manage_contests'),
     path('manage/contests/create/', event_views.contest_create, name='contest_create'),
     path('manage/contests/<int:pk>/edit/', event_views.contest_edit, name='contest_edit'),
@@ -44,6 +64,21 @@ urlpatterns = [
         'manage/contests/<int:contest_id>/problems/add/',
         event_views.problem_create,
         name='problem_create',
+    ),
+    path(
+        'manage/contests/<int:contest_id>/problems/import/',
+        event_views.problem_import,
+        name='problem_import',
+    ),
+    path(
+        'manage/contests/<int:contest_id>/problems/configure/',
+        event_views.contest_problem_configure,
+        name='contest_problem_configure',
+    ),
+    path(
+        'manage/contests/<int:contest_id>/problems/<int:problem_id>/configure/',
+        event_views.problem_configure,
+        name='problem_configure',
     ),
     path(
         'manage/contests/<int:contest_id>/problems/<int:problem_id>/edit/',

@@ -4,12 +4,14 @@
 {% block content %}
 <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-2">
   <div>
-    <h2 class="mb-1"><i class="bi bi-calendar-event text-danger me-2"></i>Club Events & Workshops</h2>
+    <h1 class="h2 mb-1"><i class="bi bi-calendar-event text-danger me-2" aria-hidden="true"></i>Club Events &amp; Workshops</h1>
     <p class="text-muted small mb-0">Technical workshops, tech talks, hackathons, and webinars organized by Algo Geeks Club.</p>
   </div>
-  <div>
-    <a href="{% url 'Event_Registration' %}" class="btn btn-tce"><i class="bi bi-pencil-square me-1"></i>Event Registration Form</a>
+  {% if user.is_staff %}
+  <div class="d-flex flex-wrap gap-2">
+    <a href="{% url 'manage_events' %}" class="btn btn-dark"><i class="bi bi-calendar-plus me-1" aria-hidden="true"></i>Manage Events</a>
   </div>
+  {% endif %}
 </div>
 
 <div class="row g-4">
@@ -17,41 +19,104 @@
     {% for event in events %}
     <div class="col-lg-4 col-md-6">
       <div class="card card-modern h-100 d-flex flex-column">
-        {% if event.Event_Poster %}
-          <img src="{{ event.Event_Poster }}" class="card-img-top" alt="{{ event.Event_Name }}" style="height: 180px; object-fit: cover;">
+        {% if event.cover_image_url %}
+          <img
+            src="{{ event.cover_image_url }}"
+            class="card-img-top border-bottom"
+            alt="{{ event.Event_Name }} cover"
+            loading="lazy"
+            style="height: 185px; width: 100%; object-fit: cover;"
+          >
         {% else %}
           <div class="bg-light text-center py-5 border-bottom">
-            <i class="bi bi-calendar-check text-muted" style="font-size: 3rem;"></i>
+            <i class="bi bi-calendar-check text-muted" style="font-size: 3rem;" aria-hidden="true"></i>
           </div>
         {% endif %}
 
-        <div class="card-body d-flex flex-column p-4">
-          <div class="d-flex justify-content-between align-items-center mb-2">
-            <span class="badge {% if event.Event_State %}badge-open{% else %}badge-closed{% endif %}">
-              {% if event.Event_State %}<i class="bi bi-circle-fill me-1 small"></i>Upcoming{% else %}Closed{% endif %}
-            </span>
-            <small class="text-muted"><i class="bi bi-clock me-1"></i>{{ event.Event_Date|date:"M d, Y" }}</small>
+        <div class="card-body d-flex flex-column p-4 min-w-0">
+          <div class="d-flex justify-content-between align-items-center mb-2 gap-2">
+            <div class="d-flex flex-wrap align-items-center gap-1">
+              <span class="badge {% if event.Event_State %}badge-open{% else %}badge-closed{% endif %}">
+                {% if event.Event_State %}<i class="bi bi-circle-fill me-1 small" aria-hidden="true"></i>Upcoming{% else %}Closed{% endif %}
+              </span>
+              {% if event.is_online %}
+                <span class="badge badge-online rounded-pill bg-primary-subtle text-primary border border-primary-subtle"><i class="bi bi-camera-video me-1" aria-hidden="true"></i>Online</span>
+              {% else %}
+                <span class="badge badge-offline rounded-pill bg-warning-subtle text-warning-emphasis border border-warning-subtle"><i class="bi bi-geo-alt me-1" aria-hidden="true"></i>Offline</span>
+              {% endif %}
+            </div>
+            <small class="text-muted tabular-nums flex-shrink-0"><i class="bi bi-calendar3 me-1" aria-hidden="true"></i>{{ event.Event_Date|date:"M d, Y" }}</small>
           </div>
 
-          <h5 class="card-title fw-bold text-dark mb-2">{{ event.Event_Name }}</h5>
+          <h2 class="h5 card-title fw-bold text-dark mb-2">{{ event.Event_Name }}</h2>
 
-          <div class="card-text text-muted small mb-4 flex-grow-1">
-            {% if event.Event_Rich_Description %}
-              {{ event.Event_Rich_Description|safe }}
-            {% elif event.Event_Description %}
-              <p>{{ event.Event_Description }}</p>
-            {% else %}
-              <p class="fst-italic text-secondary">No description provided for this event.</p>
+          <!-- Time & Venue -->
+          <div class="d-flex flex-column gap-1 small text-dark mb-3">
+            <div class="d-flex align-items-center gap-2">
+              <i class="bi bi-clock text-danger flex-shrink-0" aria-hidden="true"></i>
+              <span class="tabular-nums fw-semibold">{{ event.formatted_time_range }}</span>
+            </div>
+            {% if not event.is_online and event.venue %}
+            <div class="d-flex align-items-start gap-2 min-w-0">
+              <i class="bi bi-geo-alt text-danger flex-shrink-0 mt-1" aria-hidden="true"></i>
+              <span class="text-break">{{ event.venue }}</span>
+            </div>
             {% endif %}
           </div>
 
-          <div class="mt-auto pt-3 border-top d-flex justify-content-between align-items-center">
-            <small class="text-muted">{{ event.Event_Date|time:"h:i A" }}</small>
-            {% if event.Event_State %}
-              <a href="{{ event.Event_Link }}" class="btn btn-sm btn-tce" target="_blank" rel="noopener">Register / Join <i class="bi bi-arrow-right ms-1"></i></a>
+          <!-- Short Summary (never duplicated) -->
+          <p class="card-text text-muted small mb-3 flex-grow-1 min-w-0 text-break">
+            {% if event.Event_Description %}
+              {{ event.Event_Description|truncatewords:28 }}
+            {% elif event.Event_Rich_Description %}
+              {{ event.Event_Rich_Description|striptags|truncatewords:28 }}
             {% else %}
-              <span class="badge bg-secondary">Registrations Closed</span>
+              Technical session organized by Algo Geeks Club.
             {% endif %}
+          </p>
+
+          <!-- Action Buttons: Poster, Details, Register -->
+          <div class="mt-auto pt-3 border-top d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div class="d-flex flex-wrap gap-1">
+              {% if event.poster_url %}
+                <button
+                  type="button"
+                  class="btn btn-sm btn-outline-dark"
+                  data-bs-toggle="modal"
+                  data-bs-target="#posterModal{{ event.id }}"
+                >
+                  <i class="bi bi-image me-1" aria-hidden="true"></i>Poster
+                </button>
+              {% endif %}
+              {% if event.Event_Rich_Description or event.additional_details %}
+                <button
+                  type="button"
+                  class="btn btn-sm btn-outline-secondary"
+                  data-bs-toggle="modal"
+                  data-bs-target="#detailsModal{{ event.id }}"
+                >
+                  <i class="bi bi-info-circle me-1" aria-hidden="true"></i>Details
+                </button>
+              {% endif %}
+            </div>
+
+            <div>
+              {% if event.Event_State %}
+                {% if event.registration_gform_url %}
+                  <a href="{{ event.registration_gform_url }}" class="btn btn-sm btn-tce" target="_blank" rel="noopener noreferrer">
+                    Register <i class="bi bi-box-arrow-up-right ms-1" aria-hidden="true"></i>
+                  </a>
+                {% elif event.id in registered_event_ids or event.Event_Name in registered_event_names %}
+                  <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1">
+                    <i class="bi bi-check2 me-1" aria-hidden="true"></i>Registered
+                  </span>
+                {% else %}
+                  <a href="{% url 'Event_Registration' %}?event={{ event.id }}" class="btn btn-sm btn-tce">Register</a>
+                {% endif %}
+              {% else %}
+                <span class="badge bg-secondary">Closed</span>
+              {% endif %}
+            </div>
           </div>
         </div>
       </div>
@@ -60,8 +125,8 @@
   {% else %}
     <div class="col-12">
       <div class="card card-modern p-5 text-center text-muted">
-        <i class="bi bi-calendar-x fs-1 text-secondary opacity-50 mb-3"></i>
-        <h4 class="text-dark">No Events Scheduled</h4>
+        <i class="bi bi-calendar-x fs-1 text-secondary opacity-50 mb-3" aria-hidden="true"></i>
+        <h2 class="h4 text-dark">No Events Scheduled</h2>
         <p class="small mb-3">Check back soon for upcoming workshops and club meetups!</p>
         <div>
           <a href="{% url 'contests' %}" class="btn btn-outline-tce btn-sm">Explore Contests Instead</a>
@@ -70,4 +135,101 @@
     </div>
   {% endif %}
 </div>
+
+<!-- Modals rendered outside .card-modern to avoid transform stacking-context clipping -->
+{% for event in events %}
+  {% if event.poster_url %}
+  <div class="modal fade" id="posterModal{{ event.id }}" tabindex="-1" aria-labelledby="posterModalLabel{{ event.id }}" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h3 class="h5 modal-title fw-bold" id="posterModalLabel{{ event.id }}">{{ event.Event_Name }} — Event Poster</h3>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body text-center bg-light p-3">
+          <img
+            src="{{ event.poster_url }}"
+            alt="{{ event.Event_Name }} official poster"
+            class="img-fluid rounded shadow-sm"
+            style="max-height: 75vh; width: auto;"
+          >
+        </div>
+        <div class="modal-footer justify-content-between">
+          <a href="{{ event.poster_url }}" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline-dark">
+            <i class="bi bi-box-arrow-up-right me-1" aria-hidden="true"></i>Open Full Image
+          </a>
+          <div class="d-flex gap-2">
+            {% if event.Event_State %}
+              {% if event.registration_gform_url %}
+                <a href="{{ event.registration_gform_url }}" class="btn btn-sm btn-tce" target="_blank" rel="noopener noreferrer">
+                  Register <i class="bi bi-box-arrow-up-right ms-1" aria-hidden="true"></i>
+                </a>
+              {% elif event.id not in registered_event_ids and event.Event_Name not in registered_event_names %}
+                <a href="{% url 'Event_Registration' %}?event={{ event.id }}" class="btn btn-sm btn-tce">Register</a>
+              {% endif %}
+            {% endif %}
+            <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Close</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+  {% if event.Event_Rich_Description or event.additional_details %}
+  <div class="modal fade" id="detailsModal{{ event.id }}" tabindex="-1" aria-labelledby="detailsModalLabel{{ event.id }}" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h3 class="h5 modal-title fw-bold" id="detailsModalLabel{{ event.id }}">{{ event.Event_Name }}</h3>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body min-w-0 text-break">
+          <div class="border rounded bg-light p-3 mb-3 small">
+            <div class="mb-1">
+              <i class="bi bi-broadcast text-danger me-2" aria-hidden="true"></i><strong>Mode:</strong> {{ event.get_event_mode_display }}
+            </div>
+            <div class="tabular-nums mb-1">
+              <i class="bi bi-calendar3 text-danger me-2" aria-hidden="true"></i><strong>Date &amp; Time:</strong> {{ event.Event_Date|date:"M d, Y" }} &middot; {{ event.formatted_time_range }}
+            </div>
+            {% if not event.is_online and event.venue %}
+            <div>
+              <i class="bi bi-geo-alt text-danger me-2" aria-hidden="true"></i><strong>Venue:</strong> {{ event.venue }}
+            </div>
+            {% endif %}
+          </div>
+
+          {% if event.Event_Rich_Description %}
+            <div class="mb-3">
+              <h4 class="h6 fw-bold text-dark">Event Overview</h4>
+              <div class="text-muted small">{{ event.Event_Rich_Description|safe }}</div>
+            </div>
+          {% elif event.Event_Description %}
+            <p class="text-dark mb-3">{{ event.Event_Description }}</p>
+          {% endif %}
+
+          {% if event.additional_details %}
+            <div class="border-top pt-3">
+              <h4 class="h6 fw-bold text-dark">Additional Details</h4>
+              <div class="text-muted small">{{ event.additional_details|linebreaksbr }}</div>
+            </div>
+          {% endif %}
+        </div>
+        <div class="modal-footer">
+          {% if event.Event_State %}
+            {% if event.registration_gform_url %}
+              <a href="{{ event.registration_gform_url }}" class="btn btn-sm btn-tce" target="_blank" rel="noopener noreferrer">
+                Register <i class="bi bi-box-arrow-up-right ms-1" aria-hidden="true"></i>
+              </a>
+            {% elif event.id not in registered_event_ids and event.Event_Name not in registered_event_names %}
+              <a href="{% url 'Event_Registration' %}?event={{ event.id }}" class="btn btn-sm btn-tce">Register</a>
+            {% endif %}
+          {% endif %}
+          <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+{% endfor %}
 {% endblock %}

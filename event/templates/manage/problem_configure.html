@@ -1,0 +1,233 @@
+{% extends "registration/base.html" %}
+
+{% block content %}
+<div class="mb-3">
+  <nav aria-label="Breadcrumb">
+    <ol class="breadcrumb small mb-0">
+      <li class="breadcrumb-item"><a href="{% url 'dashboard' %}">Dashboard</a></li>
+      <li class="breadcrumb-item"><a href="{% url 'manage_contests' %}">Manage Contests</a></li>
+      <li class="breadcrumb-item"><a href="{% url 'manage_contest_problems' contest.pk %}">{{ contest.Contest_Name }} Problems</a></li>
+      <li class="breadcrumb-item active" aria-current="page">Configure: {{ problem.title }}</li>
+    </ol>
+  </nav>
+</div>
+
+<!-- Header -->
+<div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3 mb-4">
+  <div>
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+      <h1 class="h2 mb-0">Configure Problem Options</h1>
+      {% if problem.is_active %}
+        <span class="badge-open"><i class="bi bi-check-circle me-1" aria-hidden="true"></i>Active</span>
+      {% else %}
+        <span class="badge-closed"><i class="bi bi-eye-slash me-1" aria-hidden="true"></i>Hidden in Contest</span>
+      {% endif %}
+    </div>
+    <p class="text-muted small mb-0">
+      Contest: <strong>{{ contest.Contest_Name }}</strong> &middot;
+      Problem: <strong>#{{ problem.order }} {{ problem.title }}</strong>
+    </p>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    <a href="{% url 'manage_problem_test_cases' contest.pk problem.pk %}" class="btn btn-tce">
+      <i class="bi bi-list-check me-1" aria-hidden="true"></i>Manage Test Cases
+    </a>
+    <a href="{% url 'problem_preview' contest.pk problem.pk %}" class="btn btn-outline-primary">
+      <i class="bi bi-eye me-1" aria-hidden="true"></i>Preview Samples
+    </a>
+    <a href="{% url 'problem_edit' contest.pk problem.pk %}" class="btn btn-outline-secondary">
+      <i class="bi bi-pencil-square me-1" aria-hidden="true"></i>Edit Statement
+    </a>
+    <a href="{% url 'manage_contest_problems' contest.pk %}" class="btn btn-outline-dark">
+      <i class="bi bi-arrow-left me-1" aria-hidden="true"></i>All Problems
+    </a>
+  </div>
+</div>
+
+<!-- Contest Problem Switcher -->
+<div class="card card-modern mb-4">
+  <div class="card-body p-3">
+    <form method="get" action="{% url 'contest_problem_configure' contest.pk %}" class="row g-2 align-items-end">
+      <div class="col-md-8">
+        <label for="switchProblemSelect" class="form-label small fw-semibold mb-1">
+          Select Problem in {{ contest.Contest_Name }}
+        </label>
+        <select
+          id="switchProblemSelect"
+          name="problem"
+          class="form-select"
+          onchange="this.form.submit()"
+        >
+          {% for p in contest_problems %}
+            <option value="{{ p.pk }}" {% if p.pk == problem.pk %}selected{% endif %}>
+              #{{ p.order }} — {{ p.title }} ({{ p.get_difficulty_display }} &middot; {{ p.sum_marks }} marks{% if not p.is_active %} &middot; Hidden{% endif %})
+            </option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-4 d-grid d-md-flex gap-2">
+        <button type="submit" class="btn btn-dark">Switch Problem</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="row g-4">
+  <!-- Main Configuration Form -->
+  <div class="col-lg-8">
+    <div class="card card-modern p-4">
+      <div class="pb-3 mb-3 border-bottom">
+        <h2 class="h5 mb-1">Contest Settings, Limits &amp; Starter Code</h2>
+        <p class="text-muted small mb-0">
+          Updates display sequence, contest visibility, judge limits in <code translate="no">init.yml</code>, and per-language boilerplate code.
+        </p>
+      </div>
+
+      {% include "manage/_form_errors.html" %}
+
+      <form method="post" id="problemConfigureForm" novalidate>
+        {% csrf_token %}
+
+        <div class="row g-3 mb-4">
+          <div class="col-sm-3">
+            <label for="{{ form.order.id_for_label }}" class="form-label fw-semibold">{{ form.order.label }} <span class="text-danger">*</span></label>
+            {{ form.order }}
+            {% for error in form.order.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+          </div>
+          <div class="col-sm-3">
+            <label for="{{ form.difficulty.id_for_label }}" class="form-label fw-semibold">{{ form.difficulty.label }}</label>
+            {{ form.difficulty }}
+            {% for error in form.difficulty.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+          </div>
+          <div class="col-sm-3">
+            <label for="{{ form.time_limit_ms.id_for_label }}" class="form-label fw-semibold">{{ form.time_limit_ms.label }}</label>
+            {{ form.time_limit_ms }}
+            {% for error in form.time_limit_ms.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+          </div>
+          <div class="col-sm-3">
+            <label for="{{ form.memory_limit_mb.id_for_label }}" class="form-label fw-semibold">{{ form.memory_limit_mb.label }}</label>
+            {{ form.memory_limit_mb }}
+            {% for error in form.memory_limit_mb.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+          </div>
+
+          <div class="col-12">
+            <div class="form-check form-switch pt-1">
+              {{ form.is_active }}
+              <label for="{{ form.is_active.id_for_label }}" class="form-check-label fw-semibold">{{ form.is_active.label }}</label>
+              <div class="form-text">{{ form.is_active.help_text }}</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Per-Language Starter Code Boilerplates -->
+        <div class="pt-3 border-top mb-4">
+          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+            <h3 class="h6 mb-0">Starter Code Templates (Optional)</h3>
+            <span class="small text-muted">
+              Contest allowed: <code translate="no">{{ contest.allowed_languages|default:"python,cpp,c,java" }}</code>
+            </span>
+          </div>
+
+          <ul class="nav nav-tabs mb-3" id="starterCodeTabs" role="tablist">
+            {% for lang_code, lang_label, field in starter_fields %}
+              <li class="nav-item" role="presentation">
+                <button
+                  class="nav-link {% if forloop.first %}active{% endif %}"
+                  id="tab-btn-{{ lang_code }}"
+                  data-bs-toggle="tab"
+                  data-bs-target="#tab-pane-{{ lang_code }}"
+                  type="button"
+                  role="tab"
+                  aria-controls="tab-pane-{{ lang_code }}"
+                  aria-selected="{% if forloop.first %}true{% else %}false{% endif %}"
+                >
+                  {{ lang_label }}
+                  {% if field.value %}
+                    <span class="badge bg-success-subtle text-success border border-success-subtle ms-1">Set</span>
+                  {% endif %}
+                </button>
+              </li>
+            {% endfor %}
+          </ul>
+
+          <div class="tab-content" id="starterCodeTabContent">
+            {% for lang_code, lang_label, field in starter_fields %}
+              <div
+                class="tab-pane fade {% if forloop.first %}show active{% endif %}"
+                id="tab-pane-{{ lang_code }}"
+                role="tabpanel"
+                aria-labelledby="tab-btn-{{ lang_code }}"
+              >
+                <label for="{{ field.id_for_label }}" class="form-label fw-semibold small">{{ field.label }}</label>
+                {{ field }}
+                {% for error in field.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+              </div>
+            {% endfor %}
+          </div>
+        </div>
+
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-3 border-top">
+          <a href="{% url 'manage_contest_problems' contest.pk %}" class="btn btn-outline-secondary">Back to Problems</a>
+          <button type="submit" id="saveConfigBtn" class="btn btn-tce px-4">Save Configuration</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Sidebar Summary & Quick Reuse -->
+  <div class="col-lg-4">
+    <div class="card card-modern p-4 mb-4">
+      <h2 class="h5 mb-3">Test Cases &amp; Storage Summary</h2>
+      <dl class="row small mb-3 tabular-nums">
+        <dt class="col-6 text-muted">Total Cases</dt>
+        <dd class="col-6 text-end fw-bold">{{ total_cases }} / {{ max_total }}</dd>
+        <dt class="col-6 text-muted">Public Samples</dt>
+        <dd class="col-6 text-end fw-bold text-primary">{{ public_count }} / {{ max_public }}</dd>
+        <dt class="col-6 text-muted">Hidden Cases</dt>
+        <dd class="col-6 text-end fw-bold">{{ hidden_count }} / {{ max_hidden }}</dd>
+        <dt class="col-6 text-muted">Total Marks</dt>
+        <dd class="col-6 text-end fw-bold text-success">{{ total_marks }}</dd>
+        <dt class="col-5 text-muted">Folder</dt>
+        <dd class="col-7 text-end min-w-0"><code class="text-break" translate="no">problems/{{ storage_folder }}/</code></dd>
+      </dl>
+      <div class="d-grid gap-2">
+        <a href="{% url 'manage_problem_test_cases' contest.pk problem.pk %}" class="btn btn-tce btn-sm">
+          <i class="bi bi-list-check me-1" aria-hidden="true"></i>Add / Edit Test Cases
+        </a>
+        <a href="{% url 'problem_preview' contest.pk problem.pk %}" class="btn btn-outline-dark btn-sm">
+          <i class="bi bi-eye me-1" aria-hidden="true"></i>Preview Statement &amp; Samples
+        </a>
+      </div>
+    </div>
+
+    {% if importable_count > 0 %}
+      <div class="card card-modern p-4">
+        <h2 class="h6 mb-2">Add Another Problem to Contest</h2>
+        <p class="small text-muted mb-3">Reuse an existing problem with its test cases and starter code.</p>
+        <form method="post" action="{% url 'problem_import' contest.pk %}">
+          {% csrf_token %}
+          <div class="mb-2">
+            <label for="sidebarImportSelect" class="visually-hidden">Select existing problem</label>
+            <select id="sidebarImportSelect" name="source_problem" class="form-select form-select-sm" required>
+              <option value="">Choose problem…</option>
+              {% for choice_val, choice_label in import_form.fields.source_problem.choices %}
+                {% if choice_val %}
+                  <option value="{{ choice_val }}">{{ choice_label }}</option>
+                {% endif %}
+              {% endfor %}
+            </select>
+          </div>
+          <input type="hidden" name="is_active" value="on">
+          <div class="d-grid">
+            <button type="submit" class="btn btn-outline-primary btn-sm">Import &amp; Configure</button>
+          </div>
+        </form>
+      </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+  {% include "manage/_unsaved_guard_script.html" with form_id="problemConfigureForm" submit_btn_id="saveConfigBtn" loading_text="Saving…" %}
+{% endblock %}

@@ -60,6 +60,7 @@ local_settings.py
 db.sqlite3
 cache/
 problems/
+media/event_posters/
 
 # Flask stuff:
 instance/

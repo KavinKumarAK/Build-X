@@ -53,6 +53,14 @@ class Registration(models.Model):
         related_name='registrations',
         help_text='Linked coding contest when registered for a contest'
     )
+    event = models.ForeignKey(
+        'event.Event',
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='registrations',
+        help_text='Linked club event when registered for an event'
+    )
 
     class Meta:
         ordering = ('-id',)

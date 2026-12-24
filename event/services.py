@@ -1,5 +1,7 @@
 import csv
 import io
+import re
+import uuid
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
@@ -9,7 +11,16 @@ from django.db.models.functions import Coalesce
 from registration.models import Registration
 from registration.views import extract_reg_no, generate_unique_cert_no
 
-from .models import Contest, LeaderboardEntry, Problem, Submission, TestCase, get_test_case_limits
+from .models import (
+    Contest,
+    Event,
+    LeaderboardEntry,
+    Problem,
+    ProblemStarterCode,
+    Submission,
+    TestCase,
+    get_test_case_limits,
+)
 from .testcase_storage import (
     get_public_sample_cases,
     normalize_io_text,
@@ -21,6 +32,238 @@ from .testcase_storage import (
 
 EVALUATED_EXCLUDE_STATUSES = ('PENDING', 'RUNNING', 'DISQUALIFIED')
 VALID_DIFFICULTIES = {code for code, _ in Problem.DIFFICULTY_CHOICES}
+
+
+def annotate_event_metrics(queryset):
+    """Annotate event querysets with participant and attendance counts."""
+    return queryset.annotate(
+        participant_count=Count('registrations', distinct=True),
+        attended_count=Count(
+            'registrations',
+            filter=Q(registrations__Attendance=True),
+            distinct=True,
+        ),
+    )
+
+
+def sync_event_registrations(event):
+    """Keep linked Registration event names synchronized after event edits."""
+    return Registration.objects.filter(event=event).update(
+        Event_Name=event.Event_Name,
+    )
+
+
+_DEPT_ALIAS_MAP = {
+    'cse': 'Computer Science and Engineering',
+    'computer_science': 'Computer Science and Engineering',
+    'computer_science_and_engineering': 'Computer Science and Engineering',
+    'computer_science_engineering': 'Computer Science and Engineering',
+    'cs': 'Computer Science and Engineering',
+    'csbs': 'Computer Science and Business Systems',
+    'computer_science_and_business_systems': 'Computer Science and Business Systems',
+    'it': 'Information Technology',
+    'information_technology': 'Information Technology',
+    'ece': 'Electronics and Communication Engineering',
+    'electronics_and_communication_engineering': 'Electronics and Communication Engineering',
+    'ds': 'Data Science',
+    'data_science': 'Data Science',
+    'mca': 'Master of Computer Applications',
+    'master_of_computer_applications': 'Master of Computer Applications',
+    'eee': 'Electrical and Electronics Engineering',
+    'electrical_and_electronics_engineering': 'Electrical and Electronics Engineering',
+    'mech': 'Mechanical Engineering',
+    'mechanical': 'Mechanical Engineering',
+    'mechanical_engineering': 'Mechanical Engineering',
+    'mechatronics': 'Mechatronics',
+    'civil': 'Civil Engineering',
+    'civil_engineering': 'Civil Engineering',
+}
+
+
+def _normalize_csv_header(header):
+    """Convert arbitrary Google Form / spreadsheet headers into normalized lookup tokens."""
+    return re.sub(r'[^a-z0-9]+', '_', (header or '').strip().lower()).strip('_')
+
+
+def _pick_csv_column(col_map, exact_aliases, contains_tokens=(), exclude_tokens=()):
+    """Match a CSV column key by exact alias first, then unambiguous token containment."""
+    for alias in exact_aliases:
+        if alias in col_map:
+            return col_map[alias]
+    for norm_key, orig_header in col_map.items():
+        if any(ex in norm_key for ex in exclude_tokens):
+            continue
+        if any(tok in norm_key for tok in contains_tokens):
+            return orig_header
+    return None
+
+
+def _clean_imported_cell(val):
+    """Trim whitespace and strip single-quote spreadsheet prefix escaping when re-importing CSVs."""
+    text = str(val or '').strip()
+    if len(text) >= 2 and text[0] == "'" and text[1] in ('=', '+', '-', '@'):
+        return text[1:].strip()
+    return text
+
+
+def _normalize_department(raw_dept):
+    """Map common department abbreviations or names to canonical Registration choices."""
+    cleaned = _clean_imported_cell(raw_dept)
+    if not cleaned:
+        return 'Computer Science and Engineering'
+    norm = _normalize_csv_header(cleaned)
+    return _DEPT_ALIAS_MAP.get(norm, cleaned[:80])
+
+
+def parse_event_participants_csv(file_obj):
+    """
+    Parse exported Google Forms or spreadsheet CSV rows into participant dicts.
+    Accepts flexible column names for Name, Reg No, Department, Email, Phone, and Attendance.
+    """
+    raw_bytes = file_obj.read()
+    decoded = None
+    for encoding in ('utf-8-sig', 'cp1252'):
+        try:
+            decoded = raw_bytes.decode(encoding)
+            break
+        except UnicodeDecodeError:
+            continue
+    if decoded is None:
+        raise ValidationError("CSV file must be UTF-8 encoded.")
+
+    reader = csv.DictReader(io.StringIO(decoded))
+    if not reader.fieldnames:
+        raise ValidationError("CSV file is empty or missing a header row.")
+
+    col_map = {_normalize_csv_header(h): h for h in reader.fieldnames if h and _normalize_csv_header(h)}
+    name_key = _pick_csv_column(
+        col_map,
+        ('name', 'full_name', 'student_name', 'participant_name', 'your_name'),
+        contains_tokens=('name',),
+        exclude_tokens=('event_name', 'contest', 'user_name', 'username', 'hacker'),
+    )
+    reg_key = _pick_csv_column(
+        col_map,
+        ('reg_no', 'regno', 'register_no', 'register_number', 'registration_no', 'registration_number', 'roll_no', 'roll_number'),
+        contains_tokens=('reg_no', 'register_no', 'register_number', 'registration_no', 'registration_number', 'roll_no', 'roll_number'),
+    )
+    dept_key = _pick_csv_column(
+        col_map,
+        ('department', 'dept', 'branch', 'stream'),
+        contains_tokens=('department', 'dept', 'branch'),
+    )
+    email_key = _pick_csv_column(
+        col_map,
+        ('email_id', 'email', 'email_address', 'college_email', 'college_mail_id', 'mail_id'),
+        contains_tokens=('email', 'mail'),
+    )
+    phone_key = _pick_csv_column(
+        col_map,
+        ('phone_no', 'phone', 'phone_number', 'mobile', 'mobile_no', 'mobile_number', 'contact', 'contact_number'),
+        contains_tokens=('phone', 'mobile', 'contact'),
+    )
+    attendance_key = _pick_csv_column(
+        col_map,
+        ('attendance', 'attended', 'present', 'status'),
+    )
+
+    if name_key is None or reg_key is None:
+        raise ValidationError(
+            "CSV header must include columns for Name and Reg No (e.g., Name, Reg_No or Register Number)."
+        )
+
+    valid_rows = []
+    skipped_invalid = 0
+    invalid_examples = []
+
+    for row_num, row in enumerate(reader, start=2):
+        if not any((v or '').strip() for v in row.values()):
+            continue
+        name = _clean_imported_cell(row.get(name_key))
+        reg_no = _clean_imported_cell(row.get(reg_key)).upper()
+        if not name or not reg_no:
+            skipped_invalid += 1
+            if len(invalid_examples) < 3:
+                invalid_examples.append(str(row_num))
+            continue
+
+        raw_att = _clean_imported_cell(row.get(attendance_key)).lower() if attendance_key else ''
+        row_attended = raw_att in ('yes', 'true', '1', 'attended', 'present')
+
+        valid_rows.append({
+            'Name': name[:100],
+            'Reg_No': reg_no[:20],
+            'Department': _normalize_department(row.get(dept_key)) if dept_key else 'Computer Science and Engineering',
+            'Email_id': _clean_imported_cell(row.get(email_key))[:100] if email_key else '',
+            'Phone_No': _clean_imported_cell(row.get(phone_key))[:50] if phone_key else '',
+            'Attendance': row_attended,
+        })
+
+    if not valid_rows:
+        raise ValidationError("No valid participant rows with both Name and Reg No were found in the CSV.")
+
+    return valid_rows, skipped_invalid, invalid_examples
+
+
+@transaction.atomic
+def bulk_import_event_participants(event_obj, uploaded_file, mark_attended=False):
+    """
+    Import Google Form or spreadsheet participant CSV rows into an event,
+    avoiding duplicates and preserving Certificate_No uniqueness.
+    """
+    valid_rows, skipped_invalid, invalid_examples = parse_event_participants_csv(uploaded_file)
+
+    existing_qs = Registration.objects.filter(
+        Q(event=event_obj) | Q(event__isnull=True, contest__isnull=True, Event_Name__iexact=event_obj.Event_Name)
+    )
+    seen_reg_nos = {r.strip().upper() for r in existing_qs.values_list('Reg_No', flat=True) if r}
+    existing_certs = set(
+        Registration.objects.exclude(Certificate_No__isnull=True)
+        .exclude(Certificate_No='')
+        .values_list('Certificate_No', flat=True)
+    )
+
+    year = (event_obj.Event_Date.year if event_obj.Event_Date else None) or 2026
+    to_create = []
+    skipped_duplicates = 0
+
+    for item in valid_rows:
+        reg_no = item['Reg_No']
+        if reg_no in seen_reg_nos:
+            skipped_duplicates += 1
+            continue
+        seen_reg_nos.add(reg_no)
+
+        # Generate collision-free Certificate_No matching portal format
+        cert_no = generate_unique_cert_no(reg_no, event_obj.Event_Name)
+        while cert_no in existing_certs:
+            cert_no = f"TCE-CC-{year}-{uuid.uuid4().hex[:6].upper()}"
+        existing_certs.add(cert_no)
+
+        to_create.append(
+            Registration(
+                event=event_obj,
+                contest=None,
+                Event_Name=event_obj.Event_Name,
+                Name=item['Name'],
+                Reg_No=reg_no,
+                Department=item['Department'],
+                Email_id=item['Email_id'],
+                Phone_No=item['Phone_No'],
+                Attendance=bool(mark_attended or item['Attendance']),
+                Certificate_No=cert_no,
+            )
+        )
+
+    if to_create:
+        Registration.objects.bulk_create(to_create)
+
+    return {
+        'created': len(to_create),
+        'skipped_duplicates': skipped_duplicates,
+        'skipped_invalid': skipped_invalid,
+        'invalid_examples': invalid_examples,
+    }
 
 
 def annotate_contest_metrics(queryset):
@@ -464,3 +707,96 @@ def evaluate_execution_outputs(problem, actual_outputs_by_case, mode='submit'):
         'total_count': len(selected_cases),
         'results': student_results,
     }
+
+
+def get_importable_problems_for_contest(contest):
+    """Return existing problems from other contests available to select & import."""
+    return annotate_problem_metrics(
+        Problem.objects.exclude(contest=contest).select_related('contest')
+    ).order_by('-contest__Contest_Date', 'order', 'id')
+
+
+@transaction.atomic
+def import_problem_to_contest(source_problem, target_contest, is_active=True):
+    """
+    Clone an existing problem (statement, limits, starter codes, and .in/.out test cases)
+    into target_contest with its own isolated storage directory and init.yml.
+    """
+    if source_problem.contest_id == target_contest.pk:
+        raise ValidationError("Selected problem is already in this contest.")
+
+    cloned = Problem.objects.create(
+        contest=target_contest,
+        order=get_next_problem_order(target_contest),
+        title=source_problem.title,
+        slug=Problem.build_unique_slug(target_contest, source_problem.title),
+        difficulty=source_problem.difficulty,
+        description=source_problem.description,
+        input_format=source_problem.input_format,
+        output_format=source_problem.output_format,
+        constraints=source_problem.constraints,
+        explanation=source_problem.explanation,
+        time_limit_ms=source_problem.time_limit_ms,
+        memory_limit_mb=source_problem.memory_limit_mb,
+        is_active=bool(is_active),
+    )
+
+    starter_rows = [
+        ProblemStarterCode(
+            problem=cloned,
+            language=sc.language,
+            starter_code=sc.starter_code,
+        )
+        for sc in source_problem.starter_codes.all()
+    ]
+    if starter_rows:
+        ProblemStarterCode.objects.bulk_create(starter_rows)
+
+    disk_cases = read_disk_test_cases(source_problem)
+    if disk_cases:
+        tc_rows = [
+            TestCase(
+                problem=cloned,
+                order=idx,
+                input_data=normalize_io_text(case['input_data']),
+                expected_output=normalize_io_text(case['expected_output']),
+                is_public=bool(case['is_public']),
+                marks=int(case['marks']),
+                explanation=case.get('explanation') or '',
+            )
+            for idx, case in enumerate(disk_cases, start=1)
+        ]
+    else:
+        tc_rows = [
+            TestCase(
+                problem=cloned,
+                order=idx,
+                input_data=normalize_io_text(tc.input_data),
+                expected_output=normalize_io_text(tc.expected_output),
+                is_public=tc.is_public,
+                marks=tc.marks,
+                explanation=tc.explanation,
+            )
+            for idx, tc in enumerate(source_problem.test_cases.order_by('order', 'id'), start=1)
+        ]
+
+    if tc_rows:
+        TestCase.objects.bulk_create(tc_rows)
+    rebuild_problem_directory_staged(cloned)
+    return cloned
+
+
+@transaction.atomic
+def update_problem_starter_codes(problem, starter_code_map):
+    """Save or clear per-language starter templates configured for a problem."""
+    for lang_code, _ in ProblemStarterCode.LANGUAGE_CHOICES:
+        raw = starter_code_map.get(lang_code) or ''
+        normalized = normalize_io_text(raw)
+        if normalized.strip():
+            ProblemStarterCode.objects.update_or_create(
+                problem=problem,
+                language=lang_code,
+                defaults={'starter_code': normalized},
+            )
+        else:
+            ProblemStarterCode.objects.filter(problem=problem, language=lang_code).delete()

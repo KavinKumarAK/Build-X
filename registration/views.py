@@ -30,7 +30,13 @@ from pypdf import PdfReader, PdfWriter
 
 from event.models import Contest, Event
 from .models import Registration, Certification
-from .forms import SignUpForm, ContestRegistrationForm, eventRegistrationUpdateForm, contestRegistrationUpdateForm
+from .forms import (
+    SignUpForm,
+    EventRegistrationForm,
+    ContestRegistrationForm,
+    eventRegistrationUpdateForm,
+    contestRegistrationUpdateForm,
+)
 
 
 def home(request):
@@ -113,6 +119,9 @@ def student_dashboard(request):
             'managed_contests_count': Contest.objects.count(),
             'active_contests_count': Contest.objects.filter(Contest_State=True).count(),
             'total_contest_registrations': Registration.objects.filter(contest__isnull=False).count(),
+            'managed_events_count': Event.objects.count(),
+            'active_events_count': Event.objects.filter(Event_State=True).count(),
+            'total_event_registrations': Registration.objects.filter(event__isnull=False).count(),
         })
     return render(request, 'registration/dashboard.html', context)
 
@@ -136,8 +145,8 @@ def extract_reg_no(username):
 
 class EventRegistration(CreateView):
     model = Registration
+    form_class = EventRegistrationForm
     template_name = 'registration/Registration.html'
-    fields = ['Name', 'Reg_No', 'Email_id', 'Phone_No', 'Department', 'Event_Name']
     success_url = '/dashboard/'
 
     def get_initial(self):
@@ -147,18 +156,39 @@ class EventRegistration(CreateView):
             initial['Name'] = f"{u.first_name} {u.last_name}".strip() or u.username
             initial['Email_id'] = u.email
             initial['Reg_No'] = extract_reg_no(u.username)
+        event_id = self.request.GET.get('event')
+        if event_id and event_id.isdigit():
+            event_obj = Event.objects.filter(pk=int(event_id), Event_State=True).first()
+            if event_obj:
+                initial['event'] = event_obj
+                initial['Event_Name'] = event_obj.Event_Name
         return initial
 
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        event_id = self.request.GET.get('event')
+        if event_id and event_id.isdigit():
+            context['selected_event'] = Event.objects.filter(pk=int(event_id)).first()
+        return context
+
     def form_valid(self, form):
-        reg_no = form.cleaned_data.get('Reg_No', '').strip().upper()
-        event_name = form.cleaned_data.get('Event_Name')
-        # Check duplicate
-        if Registration.objects.filter(Reg_No__iexact=reg_no, Event_Name=event_name).exists():
+        from django.db.models import Q
+
+        reg_no = (form.cleaned_data.get('Reg_No') or '').strip().upper()
+        event_obj = form.cleaned_data.get('event')
+        event_name = (form.cleaned_data.get('Event_Name') or '').strip()
+
+        dup_filter = Q(Event_Name__iexact=event_name, contest__isnull=True)
+        if event_obj:
+            dup_filter |= Q(event=event_obj)
+
+        if Registration.objects.filter(Reg_No__iexact=reg_no).filter(dup_filter).exists():
             messages.warning(self.request, f'You are already registered for {event_name}!')
             return redirect('dashboard' if self.request.user.is_authenticated else 'home')
 
-        # Auto-assign unique Certificate_No placeholder
         form.instance.Reg_No = reg_no
+        form.instance.event = event_obj
+        form.instance.Event_Name = event_name
         form.instance.Certificate_No = generate_unique_cert_no(reg_no, event_name)
         messages.success(self.request, f'Thank you for registering for {event_name}!')
         return super().form_valid(form)

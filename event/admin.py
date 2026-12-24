@@ -25,6 +25,7 @@ from .services import (
     recalculate_contest_leaderboard,
     renumber_problem_test_cases,
     sync_contest_registrations,
+    sync_event_registrations,
     sync_leaderboard_to_registrations,
 )
 from .testcase_storage import rebuild_problem_directory_staged
@@ -79,13 +80,22 @@ class ProblemStarterCodeInline(admin.TabularInline):
 class ProblemInline(admin.TabularInline):
     model = Problem
     extra = 0
-    fields = ('order', 'title', 'difficulty', 'time_limit_ms', 'memory_limit_mb')
+    fields = ('order', 'title', 'difficulty', 'is_active', 'time_limit_ms', 'memory_limit_mb')
     show_change_link = True
 
 
 class ContestRegistrationInline(admin.TabularInline):
     model = Registration
     fk_name = 'contest'
+    fields = ('Name', 'Reg_No', 'Department', 'Email_id', 'Attendance', 'Certificate_No')
+    readonly_fields = ('Name', 'Reg_No', 'Department', 'Email_id', 'Certificate_No')
+    extra = 0
+    show_change_link = True
+
+
+class EventRegistrationInline(admin.TabularInline):
+    model = Registration
+    fk_name = 'event'
     fields = ('Name', 'Reg_No', 'Department', 'Email_id', 'Attendance', 'Certificate_No')
     readonly_fields = ('Name', 'Reg_No', 'Department', 'Email_id', 'Certificate_No')
     extra = 0
@@ -171,11 +181,60 @@ def sync_selected_entries_to_registrations(modeladmin, request, queryset):
     modeladmin.message_user(request, f"Synced {updated_regs} registration record(s) from contest leaderboards.")
 
 
+@admin.action(description="Activate / open selected events")
+def activate_events(modeladmin, request, queryset):
+    updated = queryset.update(Event_State=True)
+    modeladmin.message_user(request, f"Activated {updated} event(s).")
+
+
+@admin.action(description="Close selected events")
+def close_events(modeladmin, request, queryset):
+    updated = queryset.update(Event_State=False)
+    modeladmin.message_user(request, f"Closed {updated} event(s).")
+
+
 class EventAdmin(ImportExportModelAdmin):
-    list_display = ('Event_Name', 'Event_Date', 'Event_State', 'Event_Link')
-    list_filter = ('Event_State', 'Event_Date')
-    search_fields = ('Event_Name', 'Event_Description')
+    list_display = ('Event_Name', 'event_mode', 'Event_Date', 'end_time', 'venue', 'Event_State', 'registration_count', 'participants_link', 'Event_Link')
+    list_filter = ('event_mode', 'Event_State', 'Event_Date')
+    search_fields = ('Event_Name', 'venue', 'Event_Description', 'additional_details')
     list_editable = ('Event_State',)
+    actions = [activate_events, close_events]
+    inlines = [EventRegistrationInline]
+    fieldsets = (
+        (None, {
+            'fields': ('Event_Name', 'event_mode', 'Event_State', 'Event_Date', 'end_time', 'venue', 'Event_Link'),
+        }),
+        ('Cover Image & Event Poster', {
+            'fields': ('Event_Poster', 'poster_image'),
+        }),
+        ('Descriptions & Additional Details', {
+            'fields': ('Event_Description', 'Event_Rich_Description', 'additional_details'),
+        }),
+    )
+
+    def formfield_for_dbfield(self, db_field, request, **kwargs):
+        field = super().formfield_for_dbfield(db_field, request, **kwargs)
+        if db_field.name == 'event_mode':
+            field.label = 'Event Mode (Offline / Online)'
+        elif db_field.name == 'venue':
+            field.help_text = 'Enter venue hall/room for Offline events (leave blank for Online events).'
+        elif db_field.name == 'Event_Link':
+            field.label = 'Google Form Registration Link'
+        elif db_field.name == 'Event_Poster':
+            field.label = 'Cover Image URL (Normal Banner)'
+        elif db_field.name == 'poster_image':
+            field.label = 'Event Poster (Upload from Device)'
+        return field
+
+    def save_model(self, request, obj, form, change):
+        super().save_model(request, obj, form, change)
+        if change:
+            sync_event_registrations(obj)
+
+    def participants_link(self, obj):
+        url = reverse('event_participants', args=[obj.pk])
+        return format_html('<a href="{}" class="button">Manage ({})</a>', url, obj.registration_count)
+    participants_link.short_description = "Participants"
 
 
 class ContestAdmin(ImportExportModelAdmin):
@@ -239,12 +298,12 @@ class ContestAdmin(ImportExportModelAdmin):
 
 class ProblemAdmin(ImportExportModelAdmin):
     list_display = (
-        'order', 'title', 'contest', 'difficulty',
+        'order', 'title', 'contest', 'difficulty', 'is_active',
         'time_limit_ms', 'memory_limit_mb',
         'public_case_count', 'hidden_case_count', 'total_marks_display',
         'manage_test_cases_link',
     )
-    list_filter = ('contest', 'difficulty')
+    list_filter = ('contest', 'difficulty', 'is_active')
     search_fields = ('title', 'description', 'contest__Contest_Name')
     prepopulated_fields = {'slug': ('title',)}
     list_select_related = ('contest',)
@@ -252,7 +311,7 @@ class ProblemAdmin(ImportExportModelAdmin):
     inlines = [TestCaseInline, ProblemStarterCodeInline]
     fieldsets = (
         ('Problem Metadata', {
-            'fields': ('contest', 'order', 'title', 'slug', 'difficulty'),
+            'fields': ('contest', 'order', 'title', 'slug', 'difficulty', 'is_active'),
         }),
         ('Problem Statement & Formats', {
             'fields': ('description', 'input_format', 'output_format', 'constraints', 'explanation'),

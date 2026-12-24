@@ -75,8 +75,12 @@ def send_new_event_email(sender, instance, created, **kwargs):
                     'new_event_mail.html',
                     {
                         'cname': instance.Event_Name,
-                        'link': instance.Event_Link,
+                        'mode_label': instance.get_event_mode_display(),
+                        'link': instance.registration_gform_url or '/events/',
                         'date': instance.Event_Date,
+                        'time_range': instance.formatted_time_range,
+                        'venue': '' if instance.is_online else instance.venue,
+                        'additional_details': instance.additional_details,
                     }
                 )
                 email = EmailMessage(

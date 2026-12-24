@@ -72,6 +72,7 @@ def render_init_yml(problem, ordered_cases):
         f"contest_id: {int(problem.contest_id)}",
         f"slug: {_yaml_scalar(problem.slug)}",
         f"title: {_yaml_scalar(problem.title)}",
+        f"is_active: {'true' if getattr(problem, 'is_active', True) else 'false'}",
         f"time_limit_ms: {int(problem.time_limit_ms)}",
         f"memory_limit_mb: {int(problem.memory_limit_mb)}",
         f"total_test_cases: {total_count}",

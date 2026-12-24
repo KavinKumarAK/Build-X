@@ -279,6 +279,30 @@ code, pre {
   font-size: 0.75rem;
 }
 
+.badge-online {
+  --bs-badge-color: #1e40af;
+  --bs-badge-bg: #dbeafe;
+  background-color: #dbeafe !important;
+  color: #1e40af !important;
+  border: 1px solid #bfdbfe;
+  font-weight: 700;
+  padding: 0.35rem 0.65rem;
+  border-radius: 20px;
+  font-size: 0.75rem;
+}
+
+.badge-offline {
+  --bs-badge-color: #92400e;
+  --bs-badge-bg: #fef3c7;
+  background-color: #fef3c7 !important;
+  color: #92400e !important;
+  border: 1px solid #fde68a;
+  font-weight: 700;
+  padding: 0.35rem 0.65rem;
+  border-radius: 20px;
+  font-size: 0.75rem;
+}
+
 /* --- FOOTER --- */
 footer.site-footer {
   margin-top: auto;

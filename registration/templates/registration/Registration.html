@@ -22,6 +22,14 @@
             {% if selected_contest.registration_deadline %} &middot; Register by {{ selected_contest.registration_deadline|date:"M d, Y h:i A" }}{% endif %}
           </div>
         </div>
+        {% elif selected_event %}
+        <div class="alert alert-light border small text-dark mt-2 mb-0">
+          <div class="fw-bold">{{ selected_event.Event_Name }}</div>
+          <div class="text-muted tabular-nums">
+            {{ selected_event.get_event_mode_display }} &middot; Scheduled: {{ selected_event.Event_Date|date:"M d, Y" }} &middot; {{ selected_event.formatted_time_range }}
+            {% if not selected_event.is_online and selected_event.venue %} &middot; Venue: {{ selected_event.venue }}{% endif %}
+          </div>
+        </div>
         {% endif %}
       </div>
 
@@ -32,7 +40,7 @@
         </fieldset>
         <div class="d-grid gap-2">
           <button class="btn btn-tce btn-lg fw-bold" type="submit">Submit Registration</button>
-          <a href="{% url 'contests' %}" class="btn btn-outline-secondary">Cancel and Back</a>
+          <a href="{% if selected_event %}{% url 'events' %}{% else %}{% url 'contests' %}{% endif %}" class="btn btn-outline-secondary">Cancel and Back</a>
         </div>
       </form>
     </div>
@@ -44,19 +52,21 @@
 <script>
   (function () {
     const contestSelect = document.getElementById('id_contest');
+    const eventSelect = document.getElementById('id_event');
+    const activeSelect = contestSelect || eventSelect;
     const eventNameInput = document.getElementById('id_Event_Name');
-    if (!contestSelect || !eventNameInput) return;
+    if (!activeSelect || !eventNameInput) return;
 
-    function syncContestName() {
-      const option = contestSelect.options[contestSelect.selectedIndex];
-      if (contestSelect.value && option) {
+    function syncSelectedName() {
+      const option = activeSelect.options[activeSelect.selectedIndex];
+      if (activeSelect.value && option) {
         eventNameInput.value = option.text.trim();
       }
     }
 
-    contestSelect.addEventListener('change', syncContestName);
-    if (contestSelect.value && !eventNameInput.value) {
-      syncContestName();
+    activeSelect.addEventListener('change', syncSelectedName);
+    if (activeSelect.value && !eventNameInput.value) {
+      syncSelectedName();
     }
   })();
 </script>

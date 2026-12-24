@@ -4,8 +4,67 @@ from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
 from django.conf import settings
 from django.utils import timezone
-from event.models import Contest
+from event.models import Contest, Event
 from .models import Registration
+
+
+class EventRegistrationForm(forms.ModelForm):
+    event = forms.ModelChoiceField(
+        queryset=Event.objects.filter(Event_State=True).order_by('-Event_Date'),
+        required=False,
+        empty_label="Select an active event…",
+        label="Event",
+        widget=forms.Select(attrs={'class': 'form-select'}),
+    )
+    Event_Name = forms.CharField(
+        max_length=150,
+        required=False,
+        label="Event Name (if not listed above)",
+        widget=forms.TextInput(attrs={
+            'class': 'form-control',
+            'placeholder': 'e.g., Web3 & Cloud Workshop…',
+        }),
+    )
+
+    class Meta:
+        model = Registration
+        fields = [
+            'event',
+            'Name',
+            'Reg_No',
+            'Email_id',
+            'Phone_No',
+            'Department',
+            'Event_Name',
+        ]
+        widgets = {
+            'Name': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Full Name…'}),
+            'Reg_No': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'e.g., 22C101…'}),
+            'Email_id': forms.EmailInput(attrs={'class': 'form-control', 'placeholder': 'name@student.tce.edu…'}),
+            'Phone_No': forms.TextInput(attrs={'class': 'form-control', 'placeholder': '10-digit phone number…'}),
+            'Department': forms.Select(attrs={'class': 'form-select'}),
+        }
+
+    def clean(self):
+        cleaned_data = super().clean()
+        event_obj = cleaned_data.get('event')
+        event_name = (cleaned_data.get('Event_Name') or '').strip()
+
+        if event_obj:
+            cleaned_data['Event_Name'] = event_obj.Event_Name
+        elif event_name:
+            matched_event = Event.objects.filter(Event_Name__iexact=event_name).first()
+            if matched_event:
+                event_obj = matched_event
+                cleaned_data['event'] = matched_event
+                cleaned_data['Event_Name'] = matched_event.Event_Name
+        else:
+            raise ValidationError("Please select an event to register for.")
+
+        if event_obj and not event_obj.Event_State:
+            raise ValidationError(f"Registration for {event_obj.Event_Name} is currently closed.")
+
+        return cleaned_data
 
 
 class ContestRegistrationForm(forms.ModelForm):
