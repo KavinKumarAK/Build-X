@@ -11,6 +11,7 @@ from django.db.models.functions import Coalesce
 from registration.models import Registration
 from registration.views import extract_reg_no, generate_unique_cert_no
 
+from .languages import ACTIVE_CHOICES
 from .models import (
     Contest,
     Event,
@@ -328,21 +329,19 @@ def _find_matching_registration(contest, user):
     """Find a Registration record for user in contest by FK or legacy Event_Name."""
     reg_no = extract_reg_no(user.username)
     contest_q = Q(contest=contest) | Q(contest__isnull=True, Event_Name__iexact=contest.Contest_Name)
-    user_q = Q(Reg_No__iexact=reg_no)
+    user_q = Q(Reg_No__iexact=reg_no) if reg_no else Q(pk__in=[])
     if user.email:
         user_q |= Q(Email_id__iexact=user.email)
     return Registration.objects.filter(contest_q).filter(user_q).first()
 
 
-@transaction.atomic
-def recalculate_contest_leaderboard(contest, respect_freeze=False):
-    """
-    Recompute rank, total_score, problems_solved, and penalty seconds for a contest.
-    Designed for both Django Admin actions and teammate judge/leaderboard integration.
-    """
+def contest_scores(contest, respect_freeze=False):
+    """Read-only standings for participant views and persisted admin rankings."""
     submissions = Submission.objects.filter(contest=contest).exclude(
-        status='DISQUALIFIED'
-    ).select_related('user', 'problem').order_by('submitted_at', 'id')
+        status__in=EVALUATED_EXCLUDE_STATUSES
+    ).select_related('user').only(
+        'user__username', 'user__email', 'problem_id', 'status', 'score', 'submitted_at'
+    ).order_by('submitted_at', 'id')
 
     if respect_freeze and contest.freeze_leaderboard_at:
         submissions = submissions.filter(submitted_at__lte=contest.freeze_leaderboard_at)
@@ -361,9 +360,6 @@ def recalculate_contest_leaderboard(contest, respect_freeze=False):
         bucket['submissions_count'] += 1
         bucket['last_submission_at'] = sub.submitted_at
 
-        if sub.status in EVALUATED_EXCLUDE_STATUSES:
-            continue
-
         prob_state = bucket['problems'].setdefault(sub.problem_id, {
             'best_score': 0,
             'solved': False,
@@ -376,10 +372,6 @@ def recalculate_contest_leaderboard(contest, respect_freeze=False):
             if prob_state['first_ac_at'] is None:
                 prob_state['first_ac_at'] = sub.submitted_at
 
-    # Remove stale entries for users with zero remaining non-disqualified submissions
-    LeaderboardEntry.objects.filter(contest=contest).exclude(user_id__in=per_user.keys()).delete()
-
-    entries = []
     for uid, data in per_user.items():
         total_score = sum(p['best_score'] for p in data['problems'].values())
         problems_solved = sum(1 for p in data['problems'].values() if p['solved'])
@@ -388,6 +380,26 @@ def recalculate_contest_leaderboard(contest, respect_freeze=False):
             if p['solved'] and p['first_ac_at'] and start_ref:
                 total_penalty_seconds += max(0, int((p['first_ac_at'] - start_ref).total_seconds()))
 
+        data.update(total_score=total_score, problems_solved=problems_solved,
+                    total_penalty_seconds=total_penalty_seconds)
+    return per_user
+
+
+@transaction.atomic
+def recalculate_contest_leaderboard(contest, respect_freeze=False):
+    """
+    Recompute rank, total_score, problems_solved, and penalty seconds for a contest.
+    Designed for both Django Admin actions and teammate judge/leaderboard integration.
+    """
+    per_user = contest_scores(contest, respect_freeze)
+    # Remove stale entries for users with zero remaining non-disqualified submissions
+    LeaderboardEntry.objects.filter(contest=contest).exclude(user_id__in=per_user.keys()).delete()
+
+    entries = []
+    for uid, data in per_user.items():
+        total_score = data['total_score']
+        problems_solved = data['problems_solved']
+        total_penalty_seconds = data['total_penalty_seconds']
         reg = _find_matching_registration(contest, data['user'])
         reg_no = (reg.Reg_No if reg and reg.Reg_No else extract_reg_no(data['user'].username))[:20]
 
@@ -789,7 +801,7 @@ def import_problem_to_contest(source_problem, target_contest, is_active=True):
 @transaction.atomic
 def update_problem_starter_codes(problem, starter_code_map):
     """Save or clear per-language starter templates configured for a problem."""
-    for lang_code, _ in ProblemStarterCode.LANGUAGE_CHOICES:
+    for lang_code, _ in ACTIVE_CHOICES:
         raw = starter_code_map.get(lang_code) or ''
         normalized = normalize_io_text(raw)
         if normalized.strip():

@@ -36,3 +36,7 @@ requests>=2.31.0
 
 # Optional Production WSGI / Drivers
 gunicorn>=21.0.0; sys_platform != "win32"
+
+# Server-side Python interpreter in WebAssembly and local judge admission locks
+wasmtime==51.0.0
+filelock>=3.20,<4

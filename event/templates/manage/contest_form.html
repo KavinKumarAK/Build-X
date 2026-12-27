@@ -115,6 +115,7 @@
           <div class="col-md-12 col-lg-4">
             <label for="{{ form.allowed_languages.id_for_label }}" class="form-label fw-semibold">{{ form.allowed_languages.label }}</label>
             {{ form.allowed_languages }}
+            <button type="button" class="btn btn-sm btn-outline-primary mt-2" id="all-languages">Select all 23 languages</button>
             <div class="form-text">{{ form.allowed_languages.help_text }}</div>
             {% for error in form.allowed_languages.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
           </div>
@@ -258,6 +259,13 @@
 {% endblock %}
 
 {% block scripts %}
+<script>
+document.getElementById('all-languages').addEventListener('click', () => {
+  const field = document.getElementById('{{ form.allowed_languages.id_for_label }}');
+  field.value = 'all';
+  field.dispatchEvent(new Event('input', {bubbles:true}));
+});
+</script>
 {{ form.media }}
 {% if is_edit %}
   {% include "manage/_unsaved_guard_script.html" with form_id="contestManageForm" submit_btn_id="saveContestBtn" loading_text="Saving…" %}

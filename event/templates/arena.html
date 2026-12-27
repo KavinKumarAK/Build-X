@@ -1,0 +1,79 @@
+{% extends "registration/base.html" %}
+{% load static %}
+{% block content %}
+<link rel="stylesheet" href="{% static 'arena/contest.css' %}">
+{% if blocked or stale %}
+<div class="alert alert-warning">{% if blocked %}Register first and return when the contest is live.{% else %}The test files and saved cases differ. Ask the organizer to re-save the cases.{% endif %} <a href="{% url 'contests' %}">Back to contests</a></div>
+{% else %}
+<div class="arena-head">
+  <div><a class="small" href="{% url 'contests' %}">‹ Contests</a>
+  <h2>{{ contest.Contest_Name }}</h2></div>
+  <div class="d-flex gap-2 flex-wrap align-items-center">
+    {% if contest.end_time %}<span class="arena-timer" id="countdown" data-end="{{ contest.end_time|date:'c' }}"><i class="bi bi-clock"></i> {{ contest.end_time|time:"H:i" }}</span>{% endif %}
+    <a class="btn btn-sm btn-outline-dark" href="{% url 'arena_history' contest.pk %}">My submissions</a>
+    <a class="btn btn-sm btn-dark" href="{% url 'boards' %}?contest={{ contest.pk }}"><i class="bi bi-trophy me-1"></i>Leaderboard</a>
+  </div>
+</div>
+<nav class="problem-tabs" aria-label="Problems">{% for p in problems %}
+<a href="?problem={{ p.pk }}" {% if p == problem %}aria-current="page"{% endif %}>{{ p.order }} · {{ p.title }}</a>
+{% empty %}No published problems yet.{% endfor %}</nav>
+{% if problem %}
+<div class="arena-grid">
+<article class="contest-pane statement">
+  <div class="d-flex gap-2 align-items-center small text-secondary mb-3 flex-wrap">
+    <b class="level">{{ problem.get_difficulty_display }}</b>
+    <span><i class="bi bi-stopwatch"></i> {{ problem.time_limit_ms }} ms</span> · <span>{{ problem.memory_limit_mb }} MB</span>
+  </div>
+  <h3>{{ problem.title }}</h3>
+  <div>{{ problem.description|safe }}</div>
+  {% if problem.input_format %}<h5>Input</h5>{{ problem.input_format|linebreaks }}{% endif %}
+  {% if problem.output_format %}<h5>Output</h5>{{ problem.output_format|linebreaks }}{% endif %}
+  {% if problem.constraints %}<h5>Constraints</h5>{{ problem.constraints|linebreaks }}{% endif %}
+  <h5>Examples</h5>
+  {% for sample in samples %}
+    <div class="casebox"><div>Sample {{ sample.case }}</div>
+      <div>Input<pre>{{ sample.input_data }}</pre></div>
+      <div>Expected<pre>{{ sample.expected_output }}</pre></div>
+    </div>{% if sample.explanation %}<p>{{ sample.explanation }}</p>{% endif %}
+  {% empty %}<p>No public examples.</p>{% endfor %}
+  {% if problem.explanation %}<details><summary>Example explanation</summary>{{ problem.explanation|linebreaks }}</details>{% endif %}
+  {% if contest.rules %}<details><summary>Contest rules</summary>{{ contest.rules|linebreaks }}</details>{% endif %}
+</article>
+<section class="contest-pane editor-pane">
+  {% csrf_token %}
+  <div class="editor-bar">
+    <label for="lang"><i class="bi bi-code-slash me-1"></i> Solution</label>
+    <select id="lang" class="form-select form-select-sm w-auto">
+    {% for key,label in languages.items %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select>
+    <button id="reset-code" type="button" class="btn btn-sm btn-link ms-auto text-secondary">Reset</button>
+  </div>
+  <textarea id="source" data-prefix="arena:{{ user.pk }}:{{ problem.pk }}:" aria-label="Source code" spellcheck="false" class="form-control font-monospace bg-dark text-light" rows="16"></textarea>
+  <div class="p-3">
+    <div class="d-flex gap-2 align-items-center flex-wrap">
+      <small id="draft" class="text-secondary me-auto">Draft in this tab</small>
+      <button id="run" class="btn btn-outline-dark" data-evaluate="{% url 'arena_run' problem.pk %}"><i class="bi bi-play"></i> Run samples</button>
+      <button id="submit" class="btn btn-tce" data-evaluate="{% url 'arena_submit' problem.pk %}">Submit <i class="bi bi-arrow-right"></i></button>
+    </div>
+    <p class="engine-note" id="engine-note">{% if use_wandbox %}Wandbox receives only public samples for supported languages.{% endif %}</p>
+    {% if demo_submit %}<p class="small">Demo mode uses Wandbox only for public data. Problems with private cases receive an unscored preview in that mode.</p>{% endif %}
+    <div id="response-box" aria-live="polite" class="verdict">
+      <strong id="result-heading">Results</strong>
+      <pre id="console-output" role="status">Run samples to check your output before submitting.</pre>
+      <a id="review" class="small" hidden href="{% url 'arena_history' contest.pk %}">Review submission →</a>
+    </div>
+  </div>
+</section>
+</div>
+{{ starters|json_script:"starters" }}
+{{ routing|json_script:"routing" }}
+{% endif %}{% endif %}
+{% endblock %}
+{% block scripts %}
+{% if problem %}
+<link rel="stylesheet" href="{% static 'arena/vendor/codemirror.css' %}">
+<script src="{% static 'arena/vendor/codemirror.js' %}"></script>
+<script src="{% static 'arena/vendor/python.js' %}"></script>
+<script src="{% static 'arena/vendor/clike.js' %}"></script>
+<script src="{% static 'arena/editor.js' %}"></script>
+{% endif %}
+{% endblock %}

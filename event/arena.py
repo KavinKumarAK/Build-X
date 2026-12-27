@@ -1,0 +1,215 @@
+import json
+from django.contrib.auth.decorators import login_required
+import re
+from django.core.paginator import Paginator
+from django.db import OperationalError
+from django.views.decorators.cache import never_cache
+from django.http import JsonResponse
+from django.shortcuts import get_object_or_404, render
+from django.urls import path
+from django.utils import timezone
+from django.views.decorators.http import require_POST, require_GET
+from . import grading, judge, services, wandbox
+from .languages import ACTIVE_CHOICES
+from .models import Contest, Problem, Submission
+
+
+def live(contest, now):
+    return (contest.Contest_State and contest.effective_start <= now
+            and (not contest.end_time or now < contest.end_time))
+
+
+def languages(contest):
+    allowed = {s.strip().lower() for s in contest.allowed_languages.split(',')}
+    return {k: v for k, v in ACTIVE_CHOICES if k in allowed}
+
+
+def eligible(user, contest, now):
+    return (contest.is_internal and live(contest, now)
+            and services._find_matching_registration(contest, user) is not None)
+
+
+@login_required
+@never_cache
+def editor(request, cid):
+    contest = get_object_or_404(Contest, pk=cid, is_internal=True)
+    if not eligible(request.user, contest, timezone.now()):
+        return render(request, 'arena.html', {'blocked': True}, status=403)
+    problems = contest.problems.filter(is_active=True).order_by('order', 'pk')
+    problem = problems.first()
+    if request.GET.get('problem', '').isdigit():
+        problem = get_object_or_404(problems, pk=request.GET['problem'])
+    langs = languages(contest)
+    starters = dict(problem.starter_codes.filter(language__in=langs).values_list(
+        'language', 'starter_code')) if problem else {}
+    try:
+        samples = grading.execution_cases(problem, False) if problem else []
+    except (grading.ChangedCases, OSError, ValueError):
+        return render(request, 'arena.html', {'stale': True}, status=409)
+    routing = {lang: [grading.route(lang, problem, action) for action in (False, True)]
+               for lang in langs}
+    # Prefer runnable languages without modifying the contest's stored rules.
+    available = {k: label for k, label in langs.items() if routing[k] != ['unavailable', 'unavailable']}
+    if available:
+        langs = available
+    return render(request, 'arena.html', dict(
+        contest=contest, problems=problems, problem=problem, languages=langs,
+        starters=starters, routing=routing, samples=samples,
+        use_wandbox=any(routes[0] == "wandbox" for routes in routing.values()),
+        demo_submit=any(routes[1] == 'preview' for routes in routing.values())))
+
+
+def error(message, status):
+    return JsonResponse({'error': message}, status=status)
+
+
+def summary(sub):
+    return dict(id=sub.pk, status=sub.status, score=sub.score, max_score=sub.max_score,
+                language=sub.get_language_display(), submitted_at=sub.submitted_at,
+                execution_time_ms=sub.execution_time_ms, memory_used_kb=sub.memory_used_kb,
+                passed=sub.test_results.filter(verdict='ACCEPTED').count(),
+                total=sub.test_results.count())
+
+
+@require_POST
+def execute(request, pid, submit=False):
+    if not request.user.is_authenticated:
+        return error('Sign in to continue.', 401)
+    problem = Problem.objects.select_related('contest').filter(pk=pid, is_active=True).first()
+    now = timezone.now()
+    if not problem or not eligible(request.user, problem.contest, now):
+        return error('Registration and a live internal contest are required.', 403)
+    try:
+        body = json.loads(request.body)
+        lang, source = body['language'], body['source_code']
+    except (ValueError, TypeError, KeyError):
+        return error('Expected language and source_code.', 400)
+    if not isinstance(lang, str) or lang not in languages(problem.contest):
+        return error('Language unavailable.', 400)
+    if not isinstance(source, str) or len(source) > 64000 or not source.strip() or '\x00' in source:
+        return error('Enter 1–64000 characters of code.', 400)
+    try:
+        source.encode('utf-8')
+    except UnicodeError:
+        return error('Source must be UTF-8.', 400)
+    key = request.headers.get('Idempotency-Key', '') if submit else ''
+    if key and not re.fullmatch(r'[A-Za-z0-9_-]{1,80}', key):
+        return error('Invalid request ID.', 400)
+    engine = grading.route(lang, problem, submit)
+    if engine == 'unavailable':
+        return error('No trusted judge configured for this language. Choose Python for local grading.', 503)
+    if engine == 'local' and not (40 <= problem.memory_limit_mb <= 1024 and 1 <= problem.time_limit_ms <= 30000):
+        return error('Local Python needs 40–1024 MB and a time limit up to 30 seconds.', 409)
+    try:
+        with grading.reserve(request.user.pk):
+            if key:
+                previous = Submission.objects.filter(user=request.user, job_id=key).first()
+                if previous:
+                    if (previous.problem_id, previous.language, previous.source_code) != (pid, lang, source):
+                        return error('This request ID belongs to a different submission.', 409)
+                    return JsonResponse(dict(**summary(previous), samples=[], compiler='', replay=True))
+            cases = grading.execution_cases(problem, submit)
+            preview_only = engine == 'preview' and any(not c['is_public'] for c in cases)
+            if preview_only:
+                cases = [case for case in cases if case['is_public']]
+            if not cases:
+                return error('No usable test cases for this action.', 409)
+            results, compiler = grading.evaluate(engine, problem, lang, source, cases)
+            statuses = {r['verdict'] for r in results}
+            status = next(s for s in ('COMPILATION_ERROR', 'MEMORY_LIMIT_EXCEEDED', 'TIME_LIMIT_EXCEEDED',
+                                      'RUNTIME_ERROR', 'WRONG_ANSWER', 'ACCEPTED') if s in statuses)
+            data = dict(status=status, compiler=compiler, samples=[
+                dict(case=c['case'], verdict=r['verdict'], output=r['actual_output'], error=r['error_output'])
+                for c, r in zip(cases, results, strict=True) if c['is_public']])
+            if preview_only:
+                data.update(preview=True, score=sum(r['marks_awarded'] for r in results),
+                            max_score=sum(c['marks'] for c in cases))
+            elif submit:
+                sub = grading.save_attempt(request.user, problem, lang, source, now, engine,
+                                           cases, results, status, compiler, key)
+                data.update(summary(sub))
+            return JsonResponse(data, status=201 if submit and not preview_only else 200)
+    except grading.Timeout:
+        return error('An evaluation is running or the judge is busy. Please retry shortly.', 429)
+    except (grading.ChangedCases, Problem.DoesNotExist, Contest.DoesNotExist, OSError, ValueError):
+        return error('Test data is unavailable or changed. Refresh or contact the organizer.', 409)
+    except wandbox.SampleError as exc:
+        return error(str(exc), 503)
+    except judge.JudgeUnavailable:
+        return error('Judge unavailable. No score recorded. Please retry.', 503)
+    except OperationalError:
+        return error('Storage is busy. Check your attempts before retrying.', 503)
+
+
+@login_required
+@never_cache
+def history(request, cid):
+    contest = get_object_or_404(Contest, pk=cid, is_internal=True)
+    attempts = Submission.objects.filter(contest=contest, user=request.user).select_related('problem')
+    page = Paginator(attempts, 15).get_page(request.GET.get('page'))
+    return render(request, 'history.html', dict(contest=contest, page=page, live=live(contest, timezone.now())))
+
+
+@require_GET
+@never_cache
+def attempt_detail(request, sid):
+    if not request.user.is_authenticated:
+        return error('Sign in to continue.', 401)
+    sub = Submission.objects.filter(user=request.user, pk=sid).first()
+    if sub is None:
+        return error('Submission unavailable.', 404)
+    return JsonResponse(dict(**summary(sub), source_code=sub.source_code, compiler=sub.compiler_output,
+                             tests=[dict(number=i, verdict=r.verdict, points=r.marks_awarded)
+                                    for i, r in enumerate(sub.test_results.all(), 1)]))
+
+
+@login_required
+def boards(request):
+    now = timezone.now()
+    contests = [c for c in Contest.objects.filter(is_internal=True).order_by('-Contest_Date')
+                if c.effective_start <= now]
+    return render(request, 'boards.html', {'contests': contests})
+
+
+@require_GET
+@never_cache
+def rankings(request, cid=None):
+    if not request.user.is_authenticated:
+        return error('Sign in to continue.', 401)
+    now = timezone.now()
+    contests = Contest.objects.filter(is_internal=True)
+    if cid is not None:
+        contests = contests.filter(pk=cid)
+    totals, frozen = {}, []
+    found = False
+    for contest in contests:
+        if contest.effective_start > now:
+            continue
+        found = True
+        freeze = bool(live(contest, now) and contest.freeze_leaderboard_at and contest.freeze_leaderboard_at <= now)
+        if freeze:
+            frozen.append(contest.pk)
+        for uid, item in services.contest_scores(contest, freeze).items():
+            row = totals.setdefault(uid, dict(name=item['user'].username, score=0, solved=0, penalty=0,
+                                               last=item['last_submission_at'], me=uid == request.user.pk))
+            row['score'] += item['total_score']
+            row['solved'] += item['problems_solved']
+            row['penalty'] += item['total_penalty_seconds']
+            row['last'] = max(row['last'], item['last_submission_at'])
+    if cid is not None and not found:
+        return error('Contest unavailable.', 404)
+    ids = sorted(totals, key=lambda i: (-totals[i]['score'], -totals[i]['solved'],
+                                        totals[i]['penalty'], totals[i]['last'], i))
+    return JsonResponse(dict(frozen=frozen, rows=[dict(rank=n, **totals[i]) for n, i in enumerate(ids, 1)]))
+
+
+urlpatterns = [
+    path('contests/<int:cid>/code/', editor, name='arena'),
+    path('contests/<int:cid>/attempts/', history, name='arena_history'),
+    path('api/submissions/<int:sid>/', attempt_detail, name='arena_attempt'),
+    path('standings/', boards, name='boards'),
+    path('api/problems/<int:pid>/runs/', execute, name='arena_run'),
+    path('api/problems/<int:pid>/submissions/', execute, {'submit': True}, name='arena_submit'),
+    path('api/leaderboard/', rankings, name='overall'),
+    path('api/contests/<int:cid>/leaderboard/', rankings, name='standings'),
+]

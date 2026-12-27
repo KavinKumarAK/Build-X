@@ -211,3 +211,15 @@ MAX_HIDDEN_TEST_CASES_PER_PROBLEM = int(os.environ.get('MAX_HIDDEN_TEST_CASES_PE
 
 # Default primary key field type
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
+# Optional isolated Judge0 deployment for internal contests
+JUDGE_URL = os.getenv('JUDGE_URL', '')
+JUDGE_TOKEN = os.getenv('JUDGE_TOKEN', '')
+from event.languages import CATALOG
+JUDGE_LANGUAGES = {key: int(os.getenv('JUDGE_' + key.upper(), default))
+                   for key, (_, default) in CATALOG.items()}
+
+# Private default. Never fall back to sending code or hidden tests to a public provider.
+BUILD_X_PYTHON_ENGINE = os.getenv('BUILD_X_PYTHON_ENGINE', 'local').strip().lower()
+BUILD_X_TRUST_JUDGE = os.getenv('BUILD_X_TRUST_JUDGE', '0') == '1'
+BUILD_X_SLOTS = max(1, min(16, int(os.getenv('BUILD_X_SLOTS', '2'))))

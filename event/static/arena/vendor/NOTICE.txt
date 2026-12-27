@@ -1,0 +1,2 @@
+CodeMirror 5.65.16, https://www.npmjs.com/package/codemirror/v/5.65.16
+MIT license included in this directory.

@@ -16,6 +16,7 @@ admin.site.index_title = 'Admin'
 admin.site.site_title = 'Algo Geeks Club'
 
 urlpatterns = [
+    path("", include("event.arena")),
     # Core pages
     path('', event_views.home, name='home'),
     path('events/', event_views.events, name='events'),

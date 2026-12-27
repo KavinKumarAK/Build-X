@@ -225,7 +225,7 @@ class ContestManagementTests(_IsolatedProblemsRootMixin, TestCase):
             'Contest_Name': 'Unsupported Language Contest',
             'Contest_State': 'on',
             'is_internal': 'on',
-            'allowed_languages': 'python,ruby',
+            'allowed_languages': 'python,unsupported',
         })
         self.assertEqual(bad_lang_res.status_code, 200)
         self.assertIn('allowed_languages', bad_lang_res.context['form'].errors)

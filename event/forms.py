@@ -5,11 +5,13 @@ from django.core.exceptions import ValidationError
 from django.utils import timezone
 from django.utils.text import slugify
 
-from .models import Contest, Event, Problem, ProblemStarterCode, TestCase, get_test_case_limits
+from .languages import ALL_CODES, ACTIVE_CHOICES
+from .models import Contest, Event, Problem, TestCase, get_test_case_limits
 
 
 DATETIME_INPUT_FORMATS = ['%Y-%m-%dT%H:%M', '%Y-%m-%d %H:%M:%S', '%Y-%m-%d %H:%M']
-VALID_LANGUAGE_CODES = {code for code, _ in ProblemStarterCode.LANGUAGE_CHOICES}
+
+VALID_LANGUAGE_CODES = {code for code, _ in ACTIVE_CHOICES}
 
 
 def _datetime_widget():
@@ -62,7 +64,7 @@ class ContestManageForm(forms.ModelForm):
             'class': 'form-control',
             'placeholder': 'python,cpp,c,java',
         }),
-        help_text="Comma-separated language codes allowed for submissions (python, cpp, c, java).",
+        help_text="Enter all for all 23 languages, or separate codes with commas. Ranked submissions beyond local Python require a trusted judge. Available codes are " + ALL_CODES.replace(",", ", ") + ".",
     )
 
     class Meta:
@@ -149,6 +151,12 @@ class ContestManageForm(forms.ModelForm):
         codes = [c.strip().lower() for c in raw.split(',') if c.strip()]
         if not codes:
             return 'python,cpp,c,java'
+        if 'kotlin' in codes:
+            codes = [c for c in codes if c != 'kotlin']
+            if not codes:
+                raise ValidationError('Kotlin is disabled. Choose a supported language.')
+        if codes == ["all"]:
+            return ALL_CODES
         invalid = [c for c in codes if c not in VALID_LANGUAGE_CODES]
         if invalid:
             allowed_str = ', '.join(sorted(VALID_LANGUAGE_CODES))
@@ -524,7 +532,7 @@ class ProblemConfigureForm(_ProblemLimitsValidationMixin, forms.ModelForm):
                 sc.language: sc.starter_code
                 for sc in self.instance.starter_codes.all()
             }
-        for lang_code, lang_label in ProblemStarterCode.LANGUAGE_CHOICES:
+        for lang_code, lang_label in ACTIVE_CHOICES:
             field_key = f'starter_{lang_code}'
             self.fields[field_key] = forms.CharField(
                 required=False,
@@ -541,14 +549,14 @@ class ProblemConfigureForm(_ProblemLimitsValidationMixin, forms.ModelForm):
 
     def get_starter_fields(self):
         """Yield (lang_code, lang_label, bound_field) tuples for clean template rendering."""
-        for lang_code, lang_label in ProblemStarterCode.LANGUAGE_CHOICES:
+        for lang_code, lang_label in ACTIVE_CHOICES:
             yield lang_code, lang_label, self[f'starter_{lang_code}']
 
     def get_starter_code_map(self):
         """Return normalized starter code mapping keyed by language code."""
         return {
             lang_code: self.cleaned_data.get(f'starter_{lang_code}', '')
-            for lang_code, _ in ProblemStarterCode.LANGUAGE_CHOICES
+            for lang_code, _ in ACTIVE_CHOICES
         }
 
 

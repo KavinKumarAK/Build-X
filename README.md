@@ -5,6 +5,8 @@
 
 ---
 
+[Start here for the coding platform](CONTEST_SETUP.md)
+
 ## 1. Overview & Purpose
 
 The **Algo Geeks Club Portal** is a centralized digital hub designed to foster competitive programming culture, streamline contest operations, and build a peer-learning community across all engineering departments at Thiagarajar College of Engineering.
@@ -35,56 +37,43 @@ The **Algo Geeks Club Portal** is a centralized digital hub designed to foster c
 
 ---
 
-## 3. Quickstart & Local Windows Setup
+## 3. Start Build-X locally
 
-Follow these exact steps to run the application on Windows using PowerShell:
+Extract the project and open Command Prompt (CMD) in the directory containing manage.py. Use 64-bit Python 3.12 if available. Python 3.11 or newer is required. Each teammate keeps their own virtual environment and SQLite database. You can develop the dashboard, registration, contest navigation and leaderboard and run Python submissions with the VM off.
 
-### Step 1: Clone or Navigate to Project
-```powershell
-cd "c:\Users\Mohammed Sameer\Downloads\tce_codersclub-master-master"
-```
+### First setup on a new checkout
 
-### Step 2: Create and Activate Python 3.11 Virtual Environment
-```powershell
-py -3.11 -m venv .venv
-.\.venv\Scripts\Activate.ps1
-```
-
-### Step 3: Install Modernized Dependencies
-```powershell
-pip install -r requirements.txt
-```
-
-### Step 4: Configure Environment Variables
-Copy the template configuration file:
-```powershell
-Copy-Item .env.example .env
-```
-*(Default settings in `.env` are already configured for local development).*
-
-### Step 5: Initialize Database & Apply Migrations
-```powershell
+```cmd
+python -m venv .venv
+.venv\Scripts\activate.bat
+python -m pip install -r requirements.txt
+if not exist .env copy .env.example .env
 python manage.py migrate
-```
-
-### Step 6: Seed Initial Contests, Events, Forum, & Admin
-Run the built-in seeding command to populate sample contests, workshops, forum boards, and create a default administrator:
-```powershell
-python manage.py seed_data
-```
-> **Default Development Admin Credentials:**  
-> Username: `admin`  
-> Password: `adminpassword123`
-
-*(Alternatively, create your own admin using `python manage.py createsuperuser`).*
-
-### Step 7: Launch the Development Server
-```powershell
+python manage.py arena_demo
 python manage.py runserver
 ```
-Visit `http://127.0.0.1:8000` in your web browser.
 
----
+The demo command is optional. It creates a registered student and a seven-day practice contest with sample and hidden cases. Save the printed username, password and URL locally. Repeating the command creates another student and round. For dashboard administration, run `python manage.py createsuperuser` separately.
+
+Visit http://127.0.0.1:8000/contests/ and sign in as the demo student. The first Python run can take longer while the local sandbox starts. Use this solution for the demo.
+
+```python
+n = int(input())
+print(2 * n)
+```
+
+Run samples should pass three public cases. Submit should earn 30/30 for all four cases. Check My submissions and Leaderboard. Submit print(6) for a partial score. The leaderboard keeps the earlier full score.
+
+### Every subsequent start
+
+```cmd
+.venv\Scripts\activate.bat
+python manage.py runserver
+```
+
+Stop with Ctrl+C. In PowerShell you can skip activation and use `.\.venv\Scripts\python.exe` in place of python after creating the environment. Copy the settings with `if (!(Test-Path .env)) { Copy-Item .env.example .env }`.
+
+See [CONTEST_SETUP.md](CONTEST_SETUP.md) for existing projects and the optional Judge0 VM.
 
 ## 4. Key Application Routes
 
@@ -107,9 +96,9 @@ Visit `http://127.0.0.1:8000` in your web browser.
 
 ## 5. Security & Configuration Safeguards
 
-1. **Zero Exposed Credentials**:
-   * All hardcoded SMTP passwords and secret keys from legacy configuration have been completely purged.
-   * `SECRET_KEY`, `DEBUG`, and database parameters are read strictly from environment variables (`.env`).
+1. **Environment settings**
+   * Replace development defaults and keep your private values out of version control.
+   * `SECRET_KEY`, `DEBUG`, and database parameters are configurable using environment variables (`.env`).
    * `.env` is ignored by Git via `.gitignore`.
 2. **Safe Local Emailing**:
    * In development (`DEBUG=True`), emails are routed through Django's `console.EmailBackend`. Registration confirmations and notifications print to the terminal without attempting external connections.
@@ -130,11 +119,7 @@ Run the full automated test suite covering authentication, contest registrations
 python manage.py test
 ```
 
-Expected output:
-```
-Ran 19 tests in ~9s
-OK
-```
+The command includes the local WebAssembly judge integration tests.
 
 ---
 

@@ -1,0 +1,57 @@
+{% extends "registration/base.html" %}
+{% load static %}
+{% block content %}
+<link rel="stylesheet" href="{% static 'arena/contest.css' %}">
+<div class="arena-head">
+<div><a class="small" href="{% url 'contests' %}">‹ {{ contest.Contest_Name }}</a><h2>My submissions</h2></div>
+<div>{% if live %}<a class="btn btn-outline-dark btn-sm" href="{% url 'arena' contest.pk %}">Open editor</a>{% endif %}
+<a class="btn btn-dark btn-sm" href="{% url 'boards' %}?contest={{ contest.pk }}">Leaderboard</a></div></div>
+<section class="contest-pane">
+<div class="table-responsive">
+<table class="table"><thead><tr><th>Submitted (IST)</th><th>Problem</th><th>Language</th><th>Verdict</th><th>Points</th><th>Details</th></tr></thead>
+<tbody>{% for sub in page %}
+<tr><td>{{ sub.submitted_at|date:"d M Y, H:i:s" }}</td>
+<td>{% if live and sub.problem.is_active %}<a href="{% url 'arena' contest.pk %}?problem={{ sub.problem.pk }}">{{ sub.problem.title }}</a>{% else %}{{ sub.problem.title }}{% endif %}</td>
+<td>{{ sub.get_language_display }}</td>
+<td class="{% if sub.status == 'ACCEPTED' %}text-success{% else %}text-danger{% endif %} fw-semibold">{{ sub.get_status_display }}</td>
+<td>{{ sub.score }}/{{ sub.max_score }}</td>
+<td><button class="btn btn-sm btn-outline-dark" data-url="{% url 'arena_attempt' sub.pk %}">View #{{ sub.pk }}</button></td></tr>
+{% empty %}<tr><td colspan="6">No saved submissions yet. Running samples does not save an attempt.</td></tr>{% endfor %}</tbody></table>
+</div></section>
+{% if page.has_other_pages %}<nav class="my-3 d-flex gap-3">{% if page.has_previous %}<a href="?page={{ page.previous_page_number }}">Previous</a>{% endif %} Page {{ page.number }} of {{ page.paginator.num_pages }} {% if page.has_next %}<a href="?page={{ page.next_page_number }}">Next</a>{% endif %}</nav>{% endif %}
+<section id="review" hidden class="contest-pane p-4 mt-3" aria-live="polite">
+<h4 id="title"></h4><p id="summary"></p><div id="tests" class="d-flex flex-wrap gap-2 mb-3"></div>
+<pre id="diagnostic"></pre><pre class="attempt-code" id="source"></pre>
+</section>
+{% endblock %}
+{% block scripts %}
+<script>
+(() => {
+const get=id=>document.getElementById(id);
+let active=0;
+for(const button of document.querySelectorAll('[data-url]')) button.onclick=async()=>{
+ const ticket=++active;
+ get('review').hidden=false;
+ get('title').textContent='Loading…';
+ for(const id of ['source','diagnostic','tests','summary'])get(id).replaceChildren();
+ try{
+  const data=await (await fetch(button.dataset.url,{cache:'no-store'})).json();
+  if(ticket!==active)return;
+  if(data.error)throw Error();
+  get('title').textContent='Submission #'+data.id+' · '+data.score+'/'+data.max_score+' points';
+  get('summary').textContent=[data.passed+'/'+data.total+' passed', data.execution_time_ms!=null?data.execution_time_ms+' ms':'',
+     data.memory_used_kb!=null?(data.memory_used_kb/1024).toFixed(1)+' MB':''].filter(Boolean).join(' · ');
+  for(const t of data.tests){
+    const tag=document.createElement('span');
+    tag.className='badge '+(t.verdict==='ACCEPTED'?'text-bg-success':'text-bg-secondary');
+    tag.textContent='#'+t.number+' '+t.verdict.replaceAll('_',' ')+' · '+t.points+' pts';
+    get('tests').appendChild(tag);
+  }
+  get('diagnostic').textContent=data.compiler;
+  get('source').textContent=data.source_code;
+  get('review').scrollIntoView({block:'nearest'});
+ }catch{if(ticket===active)get('title').textContent='Could not load submission.'}
+};
+})();
+</script>
+{% endblock %}

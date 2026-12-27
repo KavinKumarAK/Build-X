@@ -2,6 +2,7 @@ from urllib.parse import urlparse
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
+from .languages import CHOICES
 from django.db import models
 from django.utils import timezone
 from django.utils.text import slugify
@@ -167,7 +168,7 @@ class Contest(models.Model):
         help_text="Show direct contest entry link on the Ongoing Contests page for registered participants"
     )
     allowed_languages = models.CharField(
-        max_length=120,
+        max_length=300,
         default='python,cpp,c,java',
         help_text="Comma-separated language codes allowed for submissions (e.g., python,cpp,c,java)"
     )
@@ -365,12 +366,7 @@ class Problem(models.Model):
 class ProblemStarterCode(models.Model):
     """Optional language-specific starter boilerplate for a problem (Requirement 4)."""
 
-    LANGUAGE_CHOICES = (
-        ('python', 'Python 3'),
-        ('cpp', 'C++'),
-        ('c', 'C'),
-        ('java', 'Java'),
-    )
+    LANGUAGE_CHOICES = CHOICES
 
     problem = models.ForeignKey(Problem, on_delete=models.CASCADE, related_name='starter_codes')
     language = models.CharField(max_length=20, choices=LANGUAGE_CHOICES)

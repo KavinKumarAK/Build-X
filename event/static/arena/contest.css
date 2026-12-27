@@ -1,0 +1,37 @@
+.arena-head,.editor-bar,.problem-tabs,.casebox {display:flex; align-items:center; gap:12px}
+.arena-head {justify-content:space-between; flex-wrap:wrap; margin:0 0 20px}
+.arena-head h2 {margin:.25rem 0 0; font-size:clamp(1.5rem,3vw,2.05rem)}
+.arena-timer {font:600 .85rem monospace; padding:7px 11px; background:#f4e9ec; color:#820a22; border-radius:7px}
+.problem-tabs {flex-wrap:wrap; margin-bottom:18px}
+.problem-tabs a {padding:7px 13px; border-radius:7px; font-weight:600; font-size:.875rem; color:#4b586b; background:white; border:1px solid #dfe4ea}
+.problem-tabs [aria-current],.problem-tabs a:hover {background:#7c041b; color:white; border-color:#7c041b; text-decoration:none}
+.arena-grid {display:grid; grid-template-columns:minmax(0, 5fr) minmax(0, 7fr); gap:20px; align-items:start}
+.contest-pane {background:#fff; border:1px solid #dce2e8; border-radius:15px; overflow:hidden; box-shadow:0 5px 16px #13253906}
+.statement {font-size:.94rem; overflow-wrap:anywhere; padding:24px}
+.statement h3 {font-size:1.45rem; margin-bottom:.9rem}
+.statement h5 {font-size:1rem; margin:1.25rem 0 .45rem}
+.statement p {margin-bottom:.6rem}
+.statement img {max-width:100%; height:auto}
+.statement details {margin-top:1.25rem}
+.level {padding:3px 10px; background:#f0f4fa; border-radius:20px; color:#384964}
+.casebox {align-items:start; background:#f5f7fb; padding:12px 14px; border-radius:8px; margin-bottom:.6rem; color:#516076; font-size:.78rem}
+.casebox>div {flex:1;min-width:0}
+.casebox>div:first-child {color:#81152a; font-weight:700}
+.casebox pre {color:#171f2a; margin:.2rem 0 0; font-size:.92rem}
+.editor-bar {padding:.75rem 1rem; font-size:.88rem; font-weight:bold; border-bottom:1px solid #e3e8ed}
+.editor-pane .CodeMirror {font:15px/1.65 'JetBrains Mono',Consolas,monospace; border-bottom:1px solid #e3e8ed}
+.editor-pane .CodeMirror-gutters {background:#f7f8fc; border-right:1px solid #f0f1f5}
+.editor-pane .CodeMirror-lines {padding:14px 0}
+.editor-pane .CodeMirror pre.CodeMirror-line {padding-left:10px}
+.engine-note {font-size:.79rem; color:#56647a; margin:12px 0}
+.verdict {background:#f5f7fa; padding:15px; border-left:4px solid #8391a5; border-radius:6px}
+.verdict.pass {background:#effaf4; border-color:#148555}
+.verdict.fail {background:#fff5f4; border-color:#ac3347}
+.verdict pre,.attempt-code {white-space:pre-wrap; overflow-wrap:anywhere; margin:5px 0 0; max-height:340px; font-size:.84rem}
+.attempt-code {color:#e6f0f4; background:#162234; border-radius:8px; padding:17px; margin-bottom:1rem}
+.contest-pane th {font-size:.78rem; white-space:nowrap; color:#54637a; background:#f6f8fb}
+.contest-pane table>:not(caption)>*>* {padding:14px; vertical-align:middle}
+.contest-pane table {margin:0; font-size:.9rem; font-variant-numeric:tabular-nums}
+.contest-pane .mine td {background:#fff5e0; font-weight:bold}
+@media(max-width:900px){.arena-grid{grid-template-columns:minmax(0,1fr)}.statement{padding:17px}.editor-bar{gap:7px;padding:10px}.casebox{flex-wrap:wrap}.casebox>div:first-child{flex:0 0 100%}}
+#submit:disabled {background:#7c041b; color:white; opacity:.55; cursor:wait}
