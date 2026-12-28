@@ -1,17 +1,52 @@
 {% extends "registration/base.html" %}
 {% load static %}
 {% block content %}
-<link rel="stylesheet" href="{% static 'arena/contest.css' %}">
+<script>try{if(localStorage.getItem('arena:theme')==='dark'){document.documentElement.classList.add('arena-dark-root');document.body.classList.add('arena-dark');}}catch(e){}</script>
+<link rel="stylesheet" href="{% static 'arena/contest.css' %}?v=20261228b">
 {% if blocked or stale %}
 <div class="alert alert-warning">{% if blocked %}Register first and return when the contest is live.{% else %}The test files and saved cases differ. Ask the organizer to re-save the cases.{% endif %} <a href="{% url 'contests' %}">Back to contests</a></div>
-{% else %}
-<div class="arena-head">
+{% elif finished_contest %}
+<div class="arena-head" data-contest-id="{{ contest.pk }}" data-user-id="{{ user.pk|default:'anon' }}">
   <div><a class="small" href="{% url 'contests' %}">‹ Contests</a>
   <h2>{{ contest.Contest_Name }}</h2></div>
   <div class="d-flex gap-2 flex-wrap align-items-center">
-    {% if contest.end_time %}<span class="arena-timer" id="countdown" data-end="{{ contest.end_time|date:'c' }}"><i class="bi bi-clock"></i> {{ contest.end_time|time:"H:i" }}</span>{% endif %}
+    <button id="theme-toggle" type="button" class="btn btn-sm btn-outline-dark" aria-pressed="false"><i class="bi bi-moon-stars" aria-hidden="true"></i> <span id="theme-toggle-label">Dark mode</span></button>
     <a class="btn btn-sm btn-outline-dark" href="{% url 'arena_history' contest.pk %}">My submissions</a>
-    <a class="btn btn-sm btn-dark" href="{% url 'boards' %}?contest={{ contest.pk }}"><i class="bi bi-trophy me-1"></i>Leaderboard</a>
+  </div>
+</div>
+<section id="finished-contest-card" class="contest-pane arena-finished-card p-4 p-md-5 text-center mx-auto" style="max-width: 640px;">
+  <div class="text-success mb-3" style="font-size: 2.75rem;"><i class="bi bi-check-circle-fill" aria-hidden="true"></i></div>
+  <h3 class="mb-2">{% if just_submitted %}Contest Submitted Successfully{% else %}Contest Already Submitted{% endif %}</h3>
+  <p class="text-secondary mb-4">Your session for <strong>{{ contest.Contest_Name }}</strong> ended on {{ finished_contest.completed_at|date:"d M Y, h:i A" }}. Editing and new code submissions are now closed for your account.</p>
+  <div class="row g-3 mb-4 justify-content-center">
+    <div class="col-6 col-sm-5">
+      <div class="casebox mb-0">
+        <div class="small text-secondary">Total Score</div>
+        <strong class="fs-4">{{ finished_score }} pts</strong>
+      </div>
+    </div>
+    <div class="col-6 col-sm-5">
+      <div class="casebox mb-0">
+        <div class="small text-secondary">Problems Solved</div>
+        <strong class="fs-4">{{ finished_solved }} / {{ total_problems }}</strong>
+      </div>
+    </div>
+  </div>
+  <div class="d-flex gap-2 justify-content-center flex-wrap">
+    <a class="btn btn-tce" href="{% url 'arena_history' contest.pk %}">My Submissions</a>
+    <a class="btn btn-outline-secondary" href="{% url 'contests' %}">Back to Contests</a>
+  </div>
+</section>
+{% else %}
+<div class="arena-head" data-contest-id="{{ contest.pk }}" data-user-id="{{ user.pk|default:'anon' }}">
+  <div><a class="small" href="{% url 'contests' %}">‹ Contests</a>
+  <h2>{{ contest.Contest_Name }}</h2></div>
+  <div class="d-flex gap-2 flex-wrap align-items-center">
+    {% if contest.end_time %}<span class="arena-timer" id="countdown" data-end="{{ contest.end_time|date:'c' }}"><i class="bi bi-clock" aria-hidden="true"></i> {{ contest.end_time|time:"H:i" }}</span>{% endif %}
+    {% if problem %}<span class="arena-tab-pill" id="tab-warning-pill" title="Tab switches are monitored during this contest"><i class="bi bi-shield-exclamation" aria-hidden="true"></i> Warnings: <strong id="tab-switch-count-pill">0</strong>/3</span>{% endif %}
+    <button id="theme-toggle" type="button" class="btn btn-sm btn-outline-dark" aria-pressed="false"><i class="bi bi-moon-stars" aria-hidden="true"></i> <span id="theme-toggle-label">Dark mode</span></button>
+    <a class="btn btn-sm btn-outline-dark" href="{% url 'arena_history' contest.pk %}">My submissions</a>
+    {% if problem %}<button id="submit-all" type="button" class="btn btn-sm btn-tce" data-bs-toggle="modal" data-bs-target="#finishContestModal"><i class="bi bi-check2-circle me-1" aria-hidden="true"></i>Submit All</button>{% endif %}
   </div>
 </div>
 <nav class="problem-tabs" aria-label="Problems">{% for p in problems %}
@@ -22,7 +57,7 @@
 <article class="contest-pane statement">
   <div class="d-flex gap-2 align-items-center small text-secondary mb-3 flex-wrap">
     <b class="level">{{ problem.get_difficulty_display }}</b>
-    <span><i class="bi bi-stopwatch"></i> {{ problem.time_limit_ms }} ms</span> · <span>{{ problem.memory_limit_mb }} MB</span>
+    <span><i class="bi bi-stopwatch" aria-hidden="true"></i> {{ problem.time_limit_ms }} ms</span> · <span>{{ problem.memory_limit_mb }} MB</span>
   </div>
   <h3>{{ problem.title }}</h3>
   <div>{{ problem.description|safe }}</div>
@@ -42,38 +77,113 @@
 <section class="contest-pane editor-pane">
   {% csrf_token %}
   <div class="editor-bar">
-    <label for="lang"><i class="bi bi-code-slash me-1"></i> Solution</label>
+    <label for="lang"><i class="bi bi-code-slash me-1" aria-hidden="true"></i> Solution</label>
     <select id="lang" class="form-select form-select-sm w-auto">
     {% for key,label in languages.items %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select>
     <button id="reset-code" type="button" class="btn btn-sm btn-link ms-auto text-secondary">Reset</button>
   </div>
-  <textarea id="source" data-prefix="arena:{{ user.pk }}:{{ problem.pk }}:" aria-label="Source code" spellcheck="false" class="form-control font-monospace bg-dark text-light" rows="16"></textarea>
+  <textarea id="source" data-prefix="arena:{{ user.pk }}:{{ problem.pk }}:" aria-label="Source code" spellcheck="false" autocomplete="off" class="form-control font-monospace bg-dark text-light" rows="16"></textarea>
+  <div id="paste-warning" class="paste-warning" role="alert" aria-live="assertive" hidden>
+    <span><i class="bi bi-exclamation-octagon-fill me-1" aria-hidden="true"></i> <span id="paste-warning-text">This cannot be pasted from an external source. Only code copied within this editor is allowed.</span></span>
+    <button type="button" class="btn-close" id="dismiss-paste-warning" aria-label="Dismiss paste notice"></button>
+  </div>
   <div class="p-3">
     <div class="d-flex gap-2 align-items-center flex-wrap">
-      <small id="draft" class="text-secondary me-auto">Draft in this tab</small>
-      <button id="run" class="btn btn-outline-dark" data-evaluate="{% url 'arena_run' problem.pk %}"><i class="bi bi-play"></i> Run samples</button>
-      <button id="submit" class="btn btn-tce" data-evaluate="{% url 'arena_submit' problem.pk %}">Submit <i class="bi bi-arrow-right"></i></button>
+      <small id="draft" class="text-secondary me-auto">Auto-save ready</small>
+      <button id="run" class="btn btn-outline-dark" data-evaluate="{% url 'arena_run' problem.pk %}"><i class="bi bi-play" aria-hidden="true"></i> Compile and Run</button>
+      <button id="submit" class="btn btn-tce" data-evaluate="{% url 'arena_submit' problem.pk %}">Submit Code <i class="bi bi-arrow-right" aria-hidden="true"></i></button>
     </div>
-    <p class="engine-note" id="engine-note">{% if use_wandbox %}Wandbox receives only public samples for supported languages.{% endif %}</p>
-    {% if demo_submit %}<p class="small">Demo mode uses Wandbox only for public data. Problems with private cases receive an unscored preview in that mode.</p>{% endif %}
+    <p class="engine-note" id="engine-note">{% if use_wandbox %}Sample runs for supported languages use Wandbox (public cases only).{% endif %}</p>
+    {% if demo_submit %}<p class="small">Demo mode uses Wandbox for public sample data. Problems with hidden cases run as an unscored preview in that mode.</p>{% endif %}
     <div id="response-box" aria-live="polite" class="verdict">
       <strong id="result-heading">Results</strong>
-      <pre id="console-output" role="status">Run samples to check your output before submitting.</pre>
-      <a id="review" class="small" hidden href="{% url 'arena_history' contest.pk %}">Review submission →</a>
+      <pre id="console-output" role="status">Click Compile and Run to test your output before submitting.</pre>
+      <a id="review" class="small" hidden href="{% url 'arena_history' contest.pk %}">Review submission</a>
     </div>
   </div>
 </section>
 </div>
+<div class="modal fade arena-tab-modal" id="tabWarningModal" tabindex="-1" aria-labelledby="tabWarningTitle" aria-hidden="true" data-bs-backdrop="static">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header bg-danger text-white">
+        <h5 class="modal-title" id="tabWarningTitle"><i class="bi bi-exclamation-triangle-fill me-2" aria-hidden="true"></i>Tab Switch Warning</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close warning"></button>
+      </div>
+      <div class="modal-body">
+        <div class="arena-tab-count-row">
+          <span class="fw-semibold text-danger">Integrity Violation Notice</span>
+          <span class="badge bg-danger fs-6" id="tab-warning-count-badge">Tab Switches: 0 / 3</span>
+        </div>
+        <div class="arena-tab-alert text-danger" id="tab-warning-message" role="alert">
+          Switching tabs or leaving this contest window is not permitted.
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-danger" id="tab-warning-ack" data-bs-dismiss="modal">Return to Contest</button>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="modal fade arena-finish-modal" id="finishContestModal" tabindex="-1" aria-labelledby="finishContestTitle" aria-hidden="true" data-finish-url="{% url 'arena_finish' contest.pk %}" data-current-problem="{{ problem.pk }}">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="finishContestTitle"><i class="bi bi-check2-circle text-danger me-2" aria-hidden="true"></i>Submit All &amp; End Contest</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close confirmation"></button>
+      </div>
+      <div class="modal-body">
+        <div class="alert alert-warning mb-3" role="alert">
+          <strong>Are you sure you want to submit the contest?</strong> Once you click <strong>Submit Contest</strong>, the contest ends for your account and you cannot re-open the editor or submit further code.
+        </div>
+        <p class="small fw-semibold mb-2">Problem submission summary:</p>
+        <ul class="list-group mb-3 arena-finish-list" id="finish-problem-list"></ul>
+        <div id="finish-unsaved-note" class="alert alert-danger py-2 px-3 small mb-2" hidden role="alert">
+          You have unsubmitted code edits in the current problem. Cancel and click <strong>Submit Code</strong> first if you want them evaluated before ending.
+        </div>
+        <div id="finish-error" class="alert alert-danger py-2 px-3 small mb-0" hidden role="alert"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" id="cancel-finish-contest" data-bs-dismiss="modal">Cancel</button>
+        <button type="button" class="btn btn-tce" id="confirm-finish-contest">Submit Contest</button>
+      </div>
+    </div>
+  </div>
+</div>
 {{ starters|json_script:"starters" }}
 {{ routing|json_script:"routing" }}
+{{ problem_statuses|json_script:"problem-statuses" }}
 {% endif %}{% endif %}
 {% endblock %}
 {% block scripts %}
+<script>
+(() => {
+  const btn = document.getElementById('theme-toggle');
+  if (!btn || document.getElementById('source')) return;
+  const apply = dark => {
+    document.documentElement.classList.toggle('arena-dark-root', dark);
+    document.body.classList.toggle('arena-dark', dark);
+    btn.setAttribute('aria-pressed', String(dark));
+    const lbl = document.getElementById('theme-toggle-label');
+    const ic = btn.querySelector('i');
+    if (lbl) lbl.textContent = dark ? 'Light mode' : 'Dark mode';
+    if (ic) ic.className = dark ? 'bi bi-sun' : 'bi bi-moon-stars';
+  };
+  let dark = false;
+  try { dark = localStorage.getItem('arena:theme') === 'dark'; } catch {}
+  apply(dark);
+  btn.addEventListener('click', () => {
+    const next = !document.body.classList.contains('arena-dark');
+    try { localStorage.setItem('arena:theme', next ? 'dark' : 'light'); } catch {}
+    apply(next);
+  });
+})();
+</script>
 {% if problem %}
 <link rel="stylesheet" href="{% static 'arena/vendor/codemirror.css' %}">
 <script src="{% static 'arena/vendor/codemirror.js' %}"></script>
 <script src="{% static 'arena/vendor/python.js' %}"></script>
 <script src="{% static 'arena/vendor/clike.js' %}"></script>
-<script src="{% static 'arena/editor.js' %}"></script>
+<script src="{% static 'arena/editor.js' %}?v=20261228b"></script>
 {% endif %}
 {% endblock %}

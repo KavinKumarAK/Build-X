@@ -29,6 +29,7 @@ class ContestFlow(TestCase):
             self.assertEqual(settings.JUDGE_URL, 'http://127.0.0.1:2358')
             self.assertTrue(settings.JUDGE_TOKEN)
         self.players = [get_user_model().objects.create_user(f'Student_{n}') for n in ('01','02')]
+        self.staff = get_user_model().objects.create_user('Staff_Coord', is_staff=True)
         self.client.force_login(self.players[0])
         self.now = timezone.now()
         self.round = Contest.objects.create(Contest_Name='Practice',
@@ -49,8 +50,13 @@ class ContestFlow(TestCase):
         return response.json()
 
     def standings(self, url):
-        return [(r['rank'], r['name'], r['score'], r['solved'])
+        current_user = self.client.session.get('_auth_user_id')
+        self.client.force_login(self.staff)
+        rows = [(r['rank'], r['name'], r['score'], r['solved'])
                 for r in self.client.get(url).json()['rows']]
+        if current_user:
+            self.client.force_login(get_user_model().objects.get(pk=current_user))
+        return rows
 
     def test_legacy_contest_cannot_run_disabled_language(self):
         self.assertNotContains(self.client.get(f'/contests/{self.round.pk}/code/'), 'value="kotlin"')

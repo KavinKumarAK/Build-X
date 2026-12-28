@@ -5,8 +5,8 @@
 
 {% block branding %}
 <div id="site-name">
-  <a href="{% url 'admin:index' %}" style="display: inline-flex; align-items: center; gap: 10px; font-weight: 700; font-size: 1.15rem; color: #ffffff; text-decoration: none;">
-    <img src="{% static 'media/TCE.png' %}" width="32" height="32" style="background: white; border-radius: 4px; padding: 2px; object-fit: contain;" alt="TCE Logo">
+  <a href="{% url 'admin:index' %}" style="display: inline-flex; align-items: center; gap: 10px; font-weight: 700; font-size: 1.1rem; color: #ffffff; text-decoration: none; white-space: nowrap;">
+    <img src="{% static 'media/TCE.png' %}" width="30" height="30" style="background: white; border-radius: 4px; padding: 2px; object-fit: contain; flex-shrink: 0;" alt="TCE Logo">
     <span>Algo Geeks Club Admin</span>
   </a>
 </div>
@@ -15,6 +15,7 @@
 {% block nav-global %}
 <div class="admin-quick-nav">
   <a href="{% url 'manage_contests' %}">Coordinator Contest Manager</a>
+  <a href="{% url 'boards' %}">Leaderboard</a>
   <a href="{% url 'contests' %}">Contests Page</a>
   <a href="{% url 'dashboard' %}">Club Dashboard</a>
 </div>
@@ -22,9 +23,27 @@
 
 {% block extrahead %}
 {{ block.super }}
-<link rel="stylesheet" href="{% static 'registration/admin_modern.css' %}">
+<link rel="stylesheet" href="{% static 'registration/admin_modern.css' %}?v=20261228b">
 <script>
-  // Enforce high-contrast dark theme mode
-  document.documentElement.setAttribute('data-theme', 'dark');
+  try {
+    var savedTheme = localStorage.getItem('theme');
+    if (savedTheme !== 'light' && savedTheme !== 'dark') {
+      savedTheme = 'dark';
+      localStorage.setItem('theme', 'dark');
+    }
+    document.documentElement.setAttribute('data-theme', savedTheme);
+  } catch (e) {
+    document.documentElement.setAttribute('data-theme', 'dark');
+  }
+  document.addEventListener('click', function (e) {
+    var toggleBtn = e.target && e.target.closest && e.target.closest('.theme-toggle');
+    if (!toggleBtn) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    var current = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+    var next = current === 'dark' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', next);
+    try { localStorage.setItem('theme', next); } catch (err) {}
+  }, true);
 </script>
 {% endblock %}

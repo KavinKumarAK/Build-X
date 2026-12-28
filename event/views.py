@@ -21,7 +21,7 @@ from event.forms import (
     TestCaseCSVUploadForm,
     TestCaseManageForm,
 )
-from event.models import Contest, Event, Problem, TestCase, get_test_case_limits
+from event.models import Contest, ContestCompletion, Event, Problem, TestCase, get_test_case_limits
 from event.services import (
     VALID_DIFFICULTIES,
     annotate_contest_metrics,
@@ -161,18 +161,23 @@ def contests(request):
     ).order_by('-Contest_Date')
     registered_contest_ids = set()
     registered_event_names = set()
+    finished_contest_ids = set()
     if request.user.is_authenticated:
         user_regs = Registration.objects.filter(models_q_filter(request.user))
         registered_contest_ids = set(
             user_regs.exclude(contest__isnull=True).values_list('contest_id', flat=True)
         )
         registered_event_names = set(user_regs.values_list('Event_Name', flat=True))
+        finished_contest_ids = set(
+            ContestCompletion.objects.filter(user=request.user).values_list('contest_id', flat=True)
+        )
 
     return render(request, 'contests.html', {
         'contests': contests_qs,
         'title': 'Contests',
         'registered_contest_ids': registered_contest_ids,
         'registered_event_names': registered_event_names,
+        'finished_contest_ids': finished_contest_ids,
     })
 
 

@@ -18,6 +18,7 @@ class ArenaTests(TestCase):
         self.addCleanup(tmp.cleanup)
         self.enterContext(override_settings(PROBLEMS_ROOT=tmp.name))
         self.user = get_user_model().objects.create_user('Alex_22C01')
+        self.staff = get_user_model().objects.create_user('Coord_01', is_staff=True)
         self.client.force_login(self.user)
         self.c = Contest.objects.create(Contest_Name='Round', start_time=timezone.now()-timedelta(hours=1),
                                         end_time=timezone.now()+timedelta(hours=1))
@@ -32,9 +33,16 @@ class ArenaTests(TestCase):
                                 content_type='application/json')
 
     def test_pages(self):
-        self.assertContains(self.client.get(f'/contests/{self.c.pk}/code/'), 'Run samples')
-        self.assertContains(self.client.get('/standings/'), 'Overall')
-        self.assertContains(self.client.get('/contests/'), 'Leaderboard')
+        code_page = self.client.get(f'/contests/{self.c.pk}/code/')
+        self.assertContains(code_page, 'Compile and Run')
+        self.assertContains(code_page, 'Submit Code')
+        self.assertContains(code_page, 'Submit All')
+        self.assertNotContains(code_page, '/standings/')
+        self.assertEqual(self.client.get('/standings/').status_code, 302)
+        self.assertNotContains(self.client.get('/contests/'), '/standings/')
+        self.client.force_login(self.staff)
+        self.assertContains(self.client.get('/standings/'), 'Penalty (Time)')
+        self.assertContains(self.client.get('/manage/contests/'), 'Leaderboard')
 
     @patch('event.judge.requests.Session')
     def test_batches(self, session):
@@ -56,12 +64,16 @@ class ArenaTests(TestCase):
         self.assertEqual(LeaderboardEntry.objects.get().total_score,30)
         self.c.freeze_leaderboard_at = timezone.now()-timedelta(minutes=1)
         self.c.save()
-        for path in ['/api/leaderboard/',f'/api/contests/{self.c.pk}/leaderboard/']:
-            self.assertEqual(self.client.get(path).json()['rows'],[])
+        for path in ['/api/leaderboard/', f'/api/contests/{self.c.pk}/leaderboard/']:
+            self.assertEqual(self.client.get(path).status_code, 403)
+        self.client.force_login(self.staff)
+        for path in ['/api/leaderboard/', f'/api/contests/{self.c.pk}/leaderboard/']:
+            self.assertEqual(self.client.get(path).json()['rows'], [])
         self.c.Contest_State = False
         self.c.save()
-        self.assertEqual(self.client.get('/api/leaderboard/').json()['rows'][0]['score'],30)
-        self.assertEqual(self.post().status_code,403)
+        self.assertEqual(self.client.get('/api/leaderboard/').json()['rows'][0]['score'], 30)
+        self.client.force_login(self.user)
+        self.assertEqual(self.post().status_code, 403)
 
     @override_settings(JUDGE_URL='')
     def test_access(self):
@@ -85,11 +97,12 @@ class ArenaTests(TestCase):
         for p, user, score in [(problem,self.user,8),(self.p,self.user,4),(self.p,other,10)]:
             Submission.objects.create(user=user, problem=p, contest=p.contest,
                                       status='ACCEPTED', score=score, max_score=score, source_code='x')
+        self.client.force_login(self.staff)
         overall = self.client.get('/api/leaderboard/').json()['rows']
         current = self.client.get(f'/api/contests/{self.c.pk}/leaderboard/').json()['rows']
-        self.assertEqual([r['score'] for r in overall], [12,10])
-        self.assertEqual([r['score'] for r in current], [10,4])
-        self.assertEqual(overall[0]['solved'],2)
+        self.assertEqual([r['score'] for r in overall], [12, 10])
+        self.assertEqual([r['score'] for r in current], [10, 4])
+        self.assertEqual(overall[0]['solved'], 2)
 
     @patch('event.wandbox.requests.Session')
     @patch('event.judge.evaluate')

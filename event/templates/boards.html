@@ -3,7 +3,7 @@
 {% block content %}
 <link rel="stylesheet" href="{% static 'arena/contest.css' %}">
 <div class="arena-head">
-<div><a href="{% url 'contests' %}" class="small">‹ Contests</a><h2>Leaderboard</h2></div>
+<div><a href="{% url 'manage_contests' %}" class="small">‹ Manage Contests</a><h2>Leaderboard</h2></div>
 <div class="d-flex gap-2 align-items-center" style="min-width:0">
 <select id="scope" class="form-select" aria-label="Leaderboard scope">
 <option value="{% url 'overall' %}">Overall · All internal contests</option>
@@ -15,11 +15,11 @@
   <div class="px-3 py-3 d-flex flex-wrap justify-content-between gap-2 align-items-center"><strong id="my-rank">Loading standings…</strong><span id="notice" role="status" class="text-muted small"></span></div>
   <div id="freeze" hidden class="alert alert-warning mx-3">Some results are frozen. Scores submitted after the freeze appear when that contest closes.</div>
   <div class="table-responsive"><table class="table table-hover">
-  <thead><tr><th>Rank</th><th>Participant</th><th>Points</th><th>Solved</th><th>Penalty (s)</th></tr></thead>
+  <thead><tr><th>Rank</th><th>Participant</th><th>Points</th><th>Solved</th><th>Penalty (Time)</th></tr></thead>
   <tbody id="ranks"></tbody></table></div>
 </section>
 <details class="mt-3 small text-secondary"><summary>How are ranks calculated?</summary>
-<p class="mt-2">Each problem contributes your highest score. Overall points are summed across ongoing and completed internal contests. Ties use more solved problems, then less time to first accepted solutions, then an earlier final submission and finally user ID.</p></details>
+<p class="mt-2">Each problem contributes your highest score. Overall points are summed across ongoing and completed internal contests. Ties are broken by more solved problems, then lower <strong>Penalty</strong> (total time elapsed from contest start to your first Accepted submission for each solved problem, shown as <code>HH:MM:SS</code> and seconds — not program execution time in ms), then an earlier final submission, and finally user ID.</p></details>
 {% endblock %}
 {% block scripts %}
 <script>
@@ -39,10 +39,17 @@
      get('my-rank').textContent=me?'Your rank · #'+me.rank+' of '+data.rows.length:
        (data.rows.length?data.rows.length+' ranked participants':'No ranked submissions yet');
      get('freeze').hidden=data.frozen.length===0;
+     const pad = n => String(n).padStart(2, '0');
+     const formatPenalty = secs => {
+       const total = Math.max(0, Number(secs) || 0);
+       if (!total) return '0 s';
+       const h = Math.floor(total / 3600), m = Math.floor((total % 3600) / 60), s = total % 60;
+       return `${pad(h)}:${pad(m)}:${pad(s)} (${total} s)`;
+     };
      for(const entry of data.rows){
        const row=body.insertRow();
        if(entry.me)row.className='mine';
-       for(const value of [entry.rank,entry.name+(entry.me?' (you)':''),entry.score,entry.solved,entry.penalty])
+       for(const value of [entry.rank,entry.name+(entry.me?' (you)':''),entry.score,entry.solved,formatPenalty(entry.penalty)])
          row.insertCell().textContent=value;
      }
      notice.textContent='Updated '+new Date().toLocaleTimeString()+' · Refreshes every 30s';

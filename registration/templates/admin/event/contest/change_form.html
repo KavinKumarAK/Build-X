@@ -1,0 +1,26 @@
+{% extends "admin/change_form.html" %}
+
+{% block admin_change_form_document_ready %}
+{{ block.super }}
+<script>
+  (function () {
+    const isInternalBox = document.getElementById('id_is_internal');
+    const linkRow = document.querySelector('.form-row.field-Contest_Link, .field-Contest_Link');
+    const linkInput = document.getElementById('id_Contest_Link');
+    if (!isInternalBox || !linkRow) return;
+
+    function toggleAdminContestLink(clearValue) {
+      const isInternal = isInternalBox.checked;
+      linkRow.style.display = isInternal ? 'none' : '';
+      if (isInternal && clearValue && linkInput) {
+        linkInput.value = '';
+      }
+    }
+
+    toggleAdminContestLink(false);
+    isInternalBox.addEventListener('change', function () {
+      toggleAdminContestLink(true);
+    });
+  })();
+</script>
+{% endblock %}

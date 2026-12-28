@@ -19,7 +19,7 @@ class Command(BaseCommand):
             {
                 'name': 'February Coding Contest',
                 'desc': 'Monthly algorithmic coding contest featuring problems on Dynamic Programming, Trees, and Graph theory.',
-                'link': 'https://www.hackerrank.com/february-coding-contest',
+                'link': '',
                 'date': timezone.now() + timedelta(days=5),
                 'state': True,
                 'poster': 'https://images.unsplash.com/photo-1517694712202-14dd9538aa97?auto=format&fit=crop&w=600&q=80',
@@ -27,7 +27,7 @@ class Command(BaseCommand):
             {
                 'name': 'March Coding Contest',
                 'desc': 'Speed and precision coding challenge focused on Greedy algorithms and String processing.',
-                'link': 'https://www.hackerrank.com/march-coding-contest',
+                'link': '',
                 'date': timezone.now() + timedelta(days=25),
                 'state': True,
                 'poster': 'https://images.unsplash.com/photo-1515879218367-8466d910aaa4?auto=format&fit=crop&w=600&q=80',
@@ -35,7 +35,7 @@ class Command(BaseCommand):
             {
                 'name': 'Ctrl-Alt-Code',
                 'desc': 'Flagship annual hackathon and algorithmic showdown hosted by Department of CSE, TCE.',
-                'link': 'https://www.hackerrank.com/ctrl-alt-code',
+                'link': '',
                 'date': timezone.now() + timedelta(days=45),
                 'state': True,
                 'poster': 'https://images.unsplash.com/photo-1504384308090-c894fdcc538d?auto=format&fit=crop&w=600&q=80',
@@ -112,7 +112,7 @@ class Command(BaseCommand):
         subforum, sf_created = Forum.objects.get_or_create(
             name='DSA & Problem Discussions',
             type=Forum.FORUM_POST,
-            defaults={'parent': category, 'description': 'Discuss monthly contests, HackerRank solutions, and interview problems.'}
+            defaults={'parent': category, 'description': 'Discuss monthly contests, solutions, and interview problems.'}
         )
         if sf_created:
             self.stdout.write(f"  + Created forum: {subforum.name}")

@@ -128,7 +128,7 @@ class ContestManageForm(forms.ModelForm):
             }),
             'Contest_Link': forms.URLInput(attrs={
                 'class': 'form-control',
-                'placeholder': 'https://www.hackerrank.com/…',
+                'placeholder': 'https://… (only needed for external contests)',
             }),
             'Contest_Poster': forms.URLInput(attrs={
                 'class': 'form-control',
@@ -177,7 +177,9 @@ class ContestManageForm(forms.ModelForm):
                 self.instance.Contest_Date if self.instance and self.instance.pk else timezone.now()
             )
 
-        if not is_internal and not contest_link:
+        if is_internal:
+            cleaned_data['Contest_Link'] = ''
+        elif not contest_link:
             self.add_error(
                 'Contest_Link',
                 ValidationError("Provide an external contest URL when Built-in Club Coding Contest is disabled.")

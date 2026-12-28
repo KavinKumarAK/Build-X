@@ -61,9 +61,16 @@ class EventAndContestViewTests(TestCase):
         )
         self.contest1 = Contest.objects.create(
             Contest_Name='CodeSprint September 2026',
-            Contest_Description='Algorithmic contest on HackerRank.',
-            Contest_Link='https://www.hackerrank.com/codesprint-sep-2026',
+            Contest_Description='External algorithmic contest.',
+            Contest_Link='https://example.com/codesprint-sep-2026',
+            is_internal=False,
             Contest_State=True
+        )
+        self.internal_contest = Contest.objects.create(
+            Contest_Name='TCE Built-in Monthly Round',
+            Contest_Description='Built-in coding arena round.',
+            Contest_State=True,
+            is_internal=True,
         )
 
     def test_home_page_renders(self):
@@ -73,6 +80,7 @@ class EventAndContestViewTests(TestCase):
         self.assertContains(response, 'Algo Geeks Club')
         self.assertContains(response, 'Create. Build. Innovate.')
         self.assertContains(response, 'https://www.tce.edu/academics/departments/computer-science-engineering')
+        self.assertNotContains(response, 'HackerRank')
 
     def test_events_view_lists_events(self):
         """Verify events page displays scheduled events."""
@@ -82,11 +90,16 @@ class EventAndContestViewTests(TestCase):
         self.assertContains(response, 'Upcoming')
 
     def test_contests_view_lists_contests(self):
-        """Verify contests page displays scheduled contests and links."""
+        """Verify built-in contests have no HackerRank redirect while external contests show External Contest."""
+        self.assertEqual(self.internal_contest.Contest_Link, '')
         response = self.client.get(reverse('contests'))
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'CodeSprint September 2026')
-        self.assertContains(response, 'https://www.hackerrank.com/codesprint-sep-2026')
+        self.assertContains(response, 'https://example.com/codesprint-sep-2026')
+        self.assertContains(response, 'External Contest')
+        self.assertContains(response, 'TCE Built-in Monthly Round')
+        self.assertNotContains(response, reverse('boards'))
+        self.assertNotContains(response, 'HackerRank')
 
     def test_model_str_methods(self):
         """Verify models return their names for __str__."""
@@ -164,6 +177,7 @@ class ContestManagementTests(_IsolatedProblemsRootMixin, TestCase):
         self.assertEqual(create_res.status_code, 302)
         created = Contest.objects.get(Contest_Name='May DSA Marathon')
         self.assertEqual(created.created_by, self.staff_user)
+        self.assertEqual(created.Contest_Link, '')
         self.assertEqual(created.max_participants, 100)
         self.assertTrue(created.allow_direct_entry)
         self.assertEqual(created.allowed_languages, 'python,cpp')
@@ -257,6 +271,9 @@ class ContestManagementTests(_IsolatedProblemsRootMixin, TestCase):
             password='SuperPassword123!',
         )
         self.client.login(username='super_coord', password='SuperPassword123!')
+        admin_add = self.client.get(reverse('admin:event_contest_add'))
+        self.assertEqual(admin_add.status_code, 200)
+        self.assertContains(admin_add, 'toggleAdminContestLink')
         change_url = reverse('admin:event_contest_change', args=[self.contest.pk])
         res = self.client.post(change_url, {
             'Contest_Name': 'Renamed Via Admin',
@@ -1856,3 +1873,201 @@ class EventManagementTests(TestCase):
 
 
 
+
+class ArenaEnhancementsTests(_IsolatedProblemsRootMixin, TestCase):
+    def setUp(self):
+        from .testcase_storage import rebuild_problem_directory_staged
+
+        self.user = User.objects.create_user(
+            username='arena_student',
+            email='arena@student.tce.edu',
+            password='StudentPassword123!',
+            first_name='Student',
+        )
+        now = timezone.now()
+        self.contest = Contest.objects.create(
+            Contest_Name='Ctrl-Alt-Code Test Round',
+            Contest_State=True,
+            is_internal=True,
+            start_time=now - timedelta(minutes=15),
+            end_time=now + timedelta(hours=2),
+            allowed_languages='python,cpp,java',
+        )
+        self.problem = Problem.objects.create(
+            contest=self.contest,
+            order=1,
+            title='Sample Sum',
+            description='<p>Add two numbers.</p>',
+            difficulty='easy',
+            is_active=True,
+        )
+        ContestTestCase.objects.create(
+            problem=self.problem,
+            order=1,
+            input_data='2 3\n',
+            expected_output='5\n',
+            marks=5,
+            is_public=True,
+        )
+        rebuild_problem_directory_staged(self.problem)
+        Registration.objects.create(
+            Name='Student One',
+            Reg_No='25C099',
+            Email_id='arena@student.tce.edu',
+            Department='Computer Science and Engineering',
+            Event_Name=self.contest.Contest_Name,
+            contest=self.contest,
+        )
+        self.client = Client()
+        self.client.force_login(self.user)
+
+    @override_settings(JUDGE_URL='', BUILD_X_TRUST_JUDGE=False, BUILD_X_SAMPLE_ENGINE='')
+    def test_arena_renders_integrity_controls_dark_mode_and_hidden_lang_note(self):
+        response = self.client.get(reverse('arena', args=[self.contest.pk]))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(list(response.context['languages']), ['python'])
+        self.assertEqual(response.context['hidden_languages'], ['C++', 'Java'])
+        self.assertContains(response, 'id="theme-toggle"')
+        self.assertContains(response, 'id="paste-warning"')
+        self.assertContains(response, 'id="tabWarningModal"')
+        self.assertContains(response, 'id="tab-warning-pill"')
+        self.assertContains(response, 'id="submit-all"')
+        self.assertContains(response, 'id="finishContestModal"')
+        self.assertContains(response, 'id="confirm-finish-contest"')
+        self.assertContains(response, 'Compile and Run')
+        self.assertContains(response, 'Submit Code')
+        self.assertContains(response, 'Click Compile and Run to test your output before submitting.')
+        self.assertNotContains(response, 'awaiting judge server')
+        self.assertNotContains(response, 'value="cpp"')
+
+    @override_settings(JUDGE_URL='http://127.0.0.1:2358', BUILD_X_TRUST_JUDGE=True, BUILD_X_SAMPLE_ENGINE='')
+    def test_arena_shows_multi_languages_when_judge0_enabled(self):
+        response = self.client.get(reverse('arena', args=[self.contest.pk]))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(list(response.context['languages']), ['python', 'cpp', 'java'])
+        self.assertEqual(response.context['hidden_languages'], [])
+        self.assertNotContains(response, 'awaiting judge server')
+
+    def test_submit_all_ends_contest_only_for_submitting_user(self):
+        other = User.objects.create_user(
+            username='other_student',
+            email='other@student.tce.edu',
+            password='StudentPassword123!',
+        )
+        Registration.objects.create(
+            Name='Student Two',
+            Reg_No='25C100',
+            Email_id='other@student.tce.edu',
+            Department='Computer Science and Engineering',
+            Event_Name=self.contest.Contest_Name,
+            contest=self.contest,
+        )
+        finish_url = reverse('arena_finish', args=[self.contest.pk])
+        res = self.client.post(finish_url)
+        self.assertEqual(res.status_code, 200)
+        payload = res.json()
+        self.assertTrue(payload['completed'])
+        self.assertIn('?submitted=1', payload['redirect_url'])
+
+        # Repeat call stays idempotent
+        again = self.client.post(finish_url)
+        self.assertEqual(again.status_code, 200)
+        self.assertTrue(again.json()['completed'])
+
+        # Editor page shows completion screen without code editor
+        done_page = self.client.get(payload['redirect_url'])
+        self.assertEqual(done_page.status_code, 200)
+        self.assertContains(done_page, 'Contest Submitted Successfully')
+        self.assertNotContains(done_page, 'id="source"')
+
+        # Run and Submit endpoints deny further attempts for finished user
+        run_res = self.client.post(
+            reverse('arena_run', args=[self.problem.pk]),
+            {'language': 'python', 'source_code': 'print(5)'},
+            content_type='application/json',
+        )
+        self.assertEqual(run_res.status_code, 403)
+        sub_res = self.client.post(
+            reverse('arena_submit', args=[self.problem.pk]),
+            {'language': 'python', 'source_code': 'print(5)'},
+            content_type='application/json',
+        )
+        self.assertEqual(sub_res.status_code, 403)
+
+        # Contests & history hide Open editor for finished user
+        contests_page = self.client.get(reverse('contests'))
+        self.assertContains(contests_page, 'Contest Submitted')
+        self.assertNotContains(contests_page, f'/contests/{self.contest.pk}/code/')
+        history_page = self.client.get(reverse('arena_history', args=[self.contest.pk]))
+        self.assertContains(history_page, 'Contest Submitted')
+        self.assertNotContains(history_page, 'Open editor')
+
+        # Other registered student still has live editor access
+        self.client.force_login(other)
+        other_editor = self.client.get(reverse('arena', args=[self.contest.pk]))
+        self.assertEqual(other_editor.status_code, 200)
+        self.assertContains(other_editor, 'id="source"')
+
+    def test_arena_static_assets_use_official_wording_and_integrity_rules(self):
+        base_dir = Path(__file__).resolve().parent / 'static' / 'arena'
+        editor_js = (base_dir / 'editor.js').read_text(encoding='utf-8')
+        contest_css = (base_dir / 'contest.css').read_text(encoding='utf-8')
+
+        self.assertIn('Compiler started running…', editor_js)
+        self.assertNotIn('Starting the Python sandbox', editor_js)
+        self.assertNotIn('Unscored sample run', editor_js)
+        self.assertIn('This cannot be pasted from an external source.', editor_js)
+        self.assertIn('Tab Switch Warning', editor_js)
+        self.assertIn('Tab Switch Limit Exceeded', editor_js)
+        self.assertIn('MAX_TAB_WARNINGS = 3', editor_js)
+        self.assertIn("localStorage.getItem('arena:theme')", editor_js)
+        self.assertIn('Submitting Contest…', editor_js)
+
+        self.assertIn('body.arena-dark', contest_css)
+        self.assertIn('.paste-warning', contest_css)
+        self.assertIn('.arena-tab-alert', contest_css)
+        self.assertIn('.arena-finish-modal', contest_css)
+
+    def test_admin_theme_supports_light_and_dark_toggle(self):
+        base_dir = Path(__file__).resolve().parent.parent / 'registration'
+        admin_css = (base_dir / 'static' / 'registration' / 'admin_modern.css').read_text(encoding='utf-8')
+        admin_base = (base_dir / 'templates' / 'admin' / 'base_site.html').read_text(encoding='utf-8')
+
+        self.assertIn('html[data-theme="light"]', admin_css)
+        self.assertIn('html[data-theme="dark"]', admin_css)
+        self.assertNotIn(':root, [data-theme="dark"], [data-theme="light"]', admin_css)
+        self.assertIn("localStorage.getItem('theme')", admin_base)
+        self.assertIn(".theme-toggle", admin_base)
+        self.assertIn("var next = current === 'dark' ? 'light' : 'dark';", admin_base)
+
+    def test_leaderboard_restricted_to_admin_side_only(self):
+        # Student cannot see Leaderboard links in contests, arena, history, or access standings URLs
+        for user_url in (
+            reverse('contests'),
+            reverse('arena', args=[self.contest.pk]),
+            reverse('arena_history', args=[self.contest.pk]),
+        ):
+            res = self.client.get(user_url)
+            self.assertEqual(res.status_code, 200)
+            self.assertNotContains(res, reverse('boards'))
+
+        boards_res = self.client.get(reverse('boards'))
+        self.assertEqual(boards_res.status_code, 302)
+        self.assertEqual(boards_res.url, reverse('dashboard'))
+
+        for api_url in (reverse('overall'), reverse('standings', args=[self.contest.pk])):
+            self.assertEqual(self.client.get(api_url).status_code, 403)
+
+        # Admin / staff user can view standings & see Leaderboard links in coordinator/admin pages
+        staff = User.objects.create_user(
+            username='lb_admin',
+            email='lbadm@tce.edu',
+            password='AdminPassword123!',
+            is_staff=True,
+        )
+        self.client.force_login(staff)
+        self.assertContains(self.client.get(reverse('boards')), 'Penalty (Time)')
+        self.assertEqual(self.client.get(reverse('overall')).status_code, 200)
+        self.assertContains(self.client.get(reverse('manage_contests')), reverse('boards'))
+        self.assertContains(self.client.get(reverse('contest_edit', args=[self.contest.pk])), reverse('boards'))
+        self.assertContains(self.client.get(reverse('admin:index')), reverse('boards'))

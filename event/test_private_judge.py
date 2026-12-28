@@ -20,6 +20,7 @@ class PrivateJudgeTests(TestCase):
         self.addCleanup(tmp.cleanup)
         self.enterContext(override_settings(PROBLEMS_ROOT=tmp.name, CACHE_DIR=tmp.name))
         self.student = get_user_model().objects.create_user('Dev_01')
+        self.staff = get_user_model().objects.create_user('Judge_Staff', is_staff=True)
         self.client.force_login(self.student)
         self.contest = Contest.objects.create(Contest_Name='Practice', start_time=timezone.now()-timedelta(minutes=2))
         Registration.objects.create(contest=self.contest, Reg_No='01')
@@ -47,7 +48,10 @@ class PrivateJudgeTests(TestCase):
         self.assertEqual(partial.json()['score'], 3)
         self.assertEqual(partial.json()['status'], 'WRONG_ANSWER')
         self.assertEqual(LeaderboardEntry.objects.get().total_score, 30)
-        self.assertEqual(self.client.get('/api/leaderboard/').json()['rows'][0]['solved'],1)
+        self.assertEqual(self.client.get('/api/leaderboard/').status_code, 403)
+        self.client.force_login(self.staff)
+        self.assertEqual(self.client.get('/api/leaderboard/').json()['rows'][0]['solved'], 1)
+        self.client.force_login(self.student)
         self.assertEqual(Submission.objects.first().test_results.last().actual_output, '')
         url = f"/api/submissions/{first.json()['id']}/"
         detail = self.client.get(url)
@@ -114,7 +118,8 @@ class PrivateJudgeTests(TestCase):
         for status in ('PENDING','RUNNING','DISQUALIFIED'):
             Submission.objects.create(problem=self.problem,contest=self.contest,user=self.student,
                                       source_code='pass',status=status)
-        self.assertEqual(self.client.get('/api/leaderboard/').json()['rows'],[])
+        self.client.force_login(self.staff)
+        self.assertEqual(self.client.get('/api/leaderboard/').json()['rows'], [])
 
     @patch.dict('os.environ', BUILD_X_SAMPLE_ENGINE='')
     @patch('requests.Session.request', side_effect=AssertionError('Unexpected external call'))

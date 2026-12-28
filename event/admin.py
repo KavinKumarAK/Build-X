@@ -10,6 +10,7 @@ from registration.models import Registration
 
 from .models import (
     Contest,
+    ContestCompletion,
     Event,
     LeaderboardEntry,
     Problem,
@@ -433,8 +434,18 @@ class LeaderboardEntryAdmin(ImportExportModelAdmin):
     actions = [recalculate_selected_entries_leaderboards, sync_selected_entries_to_registrations]
 
 
+class ContestCompletionAdmin(admin.ModelAdmin):
+    list_display = ('contest', 'user', 'completed_at')
+    list_filter = ('contest',)
+    search_fields = ('user__username', 'user__email', 'contest__Contest_Name')
+    list_select_related = ('contest', 'user')
+    autocomplete_fields = ('contest', 'user')
+    readonly_fields = ('completed_at',)
+
+
 admin.site.register(Event, EventAdmin)
 admin.site.register(Contest, ContestAdmin)
+admin.site.register(ContestCompletion, ContestCompletionAdmin)
 admin.site.register(Problem, ProblemAdmin)
 admin.site.register(TestCase, TestCaseAdmin)
 admin.site.register(ProblemStarterCode, ProblemStarterCodeAdmin)

@@ -16,6 +16,9 @@
     <p class="text-muted small mb-0">Create, edit, and delete coding contests and review participant registrations.</p>
   </div>
   <div class="d-flex flex-wrap gap-2">
+    <a href="{% url 'boards' %}" class="btn btn-outline-dark">
+      <i class="bi bi-trophy me-1" aria-hidden="true"></i>Leaderboard
+    </a>
     <a href="{% url 'export_registrations_csv' %}" class="btn btn-outline-secondary">
       <i class="bi bi-download me-1" aria-hidden="true"></i>Export All Registrations
     </a>
@@ -145,6 +148,16 @@
               </td>
               <td class="text-end pe-4">
                 <div class="d-inline-flex gap-1">
+                  {% if contest.is_internal %}
+                  <a
+                    href="{% url 'boards' %}?contest={{ contest.pk }}"
+                    class="btn btn-sm btn-outline-dark"
+                    aria-label="Leaderboard for {{ contest.Contest_Name }}"
+                    title="Leaderboard"
+                  >
+                    <i class="bi bi-trophy" aria-hidden="true"></i>
+                  </a>
+                  {% endif %}
                   <a
                     href="{% url 'manage_contest_problems' contest.pk %}"
                     class="btn btn-sm btn-outline-secondary"

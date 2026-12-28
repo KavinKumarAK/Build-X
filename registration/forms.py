@@ -93,7 +93,6 @@ class ContestRegistrationForm(forms.ModelForm):
             'Reg_No',
             'Email_id',
             'Phone_No',
-            'Hacker_Rank_Username',
             'Department',
             'Event_Name',
         ]
@@ -102,7 +101,6 @@ class ContestRegistrationForm(forms.ModelForm):
             'Reg_No': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'e.g., 22C101…'}),
             'Email_id': forms.EmailInput(attrs={'class': 'form-control', 'placeholder': 'name@student.tce.edu…'}),
             'Phone_No': forms.TextInput(attrs={'class': 'form-control', 'placeholder': '10-digit phone number…'}),
-            'Hacker_Rank_Username': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Optional for built-in contests…'}),
             'Department': forms.Select(attrs={'class': 'form-select'}),
         }
 

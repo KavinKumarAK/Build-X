@@ -241,9 +241,9 @@
             </div>
             <p class="small text-muted mb-2 tabular-nums"><i class="bi bi-clock me-1" aria-hidden="true"></i>{{ contest.effective_start|date:"M d, Y" }} at {{ contest.effective_start|time:"h:i A" }}</p>
             <div class="d-flex flex-wrap gap-2">
-              {% if contest.Contest_Link %}
+              {% if not contest.is_internal and contest.Contest_Link %}
               <a href="{{ contest.Contest_Link }}" class="btn btn-sm btn-dark" target="_blank" rel="noopener">
-                <i class="bi bi-box-arrow-up-right me-1" aria-hidden="true"></i>{% if contest.is_internal %}Contest Link{% else %}HackerRank{% endif %}
+                <i class="bi bi-box-arrow-up-right me-1" aria-hidden="true"></i>External Contest
               </a>
               {% endif %}
               {% if contest.id not in registered_contest_ids and contest.Contest_Name not in registered_event_names %}

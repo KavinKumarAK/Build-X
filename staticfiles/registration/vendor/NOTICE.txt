@@ -1,0 +1,2 @@
+Bootstrap 5.3.3 and Bootstrap Icons 1.11.3. MIT licenses are in LICENSE and icons/LICENSE.
+Bootstrap source map comments omitted. Sources at https://getbootstrap.com/ and https://icons.getbootstrap.com/.

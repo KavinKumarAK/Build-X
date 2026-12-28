@@ -1,22 +1,28 @@
+from contextlib import ExitStack
 import json
+from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 import re
 from django.core.paginator import Paginator
-from django.db import OperationalError
+from django.db import OperationalError, connection, transaction
 from django.views.decorators.cache import never_cache
 from django.http import JsonResponse
-from django.shortcuts import get_object_or_404, render
-from django.urls import path
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import path, reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST, require_GET
 from . import grading, judge, services, wandbox
 from .languages import ACTIVE_CHOICES
-from .models import Contest, Problem, Submission
+from .models import Contest, ContestCompletion, Problem, Submission
 
 
 def live(contest, now):
     return (contest.Contest_State and contest.effective_start <= now
             and (not contest.end_time or now < contest.end_time))
+
+
+def finished(user, contest):
+    return bool(user and user.is_authenticated and ContestCompletion.objects.filter(contest=contest, user=user).exists())
 
 
 def languages(contest):
@@ -26,6 +32,7 @@ def languages(contest):
 
 def eligible(user, contest, now):
     return (contest.is_internal and live(contest, now)
+            and not finished(user, contest)
             and services._find_matching_registration(contest, user) is not None)
 
 
@@ -33,6 +40,20 @@ def eligible(user, contest, now):
 @never_cache
 def editor(request, cid):
     contest = get_object_or_404(Contest, pk=cid, is_internal=True)
+    completion = ContestCompletion.objects.filter(contest=contest, user=request.user).first()
+    if completion is not None:
+        user_summary = services.contest_scores(contest).get(request.user.pk) or {
+            'total_score': 0,
+            'problems_solved': 0,
+        }
+        return render(request, 'arena.html', {
+            'contest': contest,
+            'finished_contest': completion,
+            'finished_score': user_summary['total_score'],
+            'finished_solved': user_summary['problems_solved'],
+            'total_problems': contest.problems.filter(is_active=True).count(),
+            'just_submitted': request.GET.get('submitted') == '1',
+        })
     if not eligible(request.user, contest, timezone.now()):
         return render(request, 'arena.html', {'blocked': True}, status=403)
     problems = contest.problems.filter(is_active=True).order_by('order', 'pk')
@@ -50,10 +71,35 @@ def editor(request, cid):
                for lang in langs}
     # Prefer runnable languages without modifying the contest's stored rules.
     available = {k: label for k, label in langs.items() if routing[k] != ['unavailable', 'unavailable']}
+    hidden_languages = [label for k, label in langs.items() if k not in available] if available else []
     if available:
         langs = available
+    best_by_problem = {}
+    for sub in Submission.objects.filter(contest=contest, user=request.user).exclude(status='DISQUALIFIED'):
+        prev = best_by_problem.get(sub.problem_id)
+        rank_key = (sub.status == 'ACCEPTED', sub.score, sub.submitted_at, sub.pk)
+        if prev is None or rank_key > (prev.status == 'ACCEPTED', prev.score, prev.submitted_at, prev.pk):
+            best_by_problem[sub.problem_id] = sub
+    problem_statuses = [
+        {
+            'id': p.pk,
+            'order': p.order,
+            'title': p.title,
+            'submitted': p.pk in best_by_problem,
+            'status': best_by_problem[p.pk].status if p.pk in best_by_problem else 'NOT_SUBMITTED',
+            'status_label': best_by_problem[p.pk].get_status_display() if p.pk in best_by_problem else 'Not submitted',
+            'score': best_by_problem[p.pk].score if p.pk in best_by_problem else 0,
+            'max_score': (
+                best_by_problem[p.pk].max_score
+                if (p.pk in best_by_problem and best_by_problem[p.pk].max_score)
+                else p.total_marks
+            ),
+        }
+        for p in problems
+    ]
     return render(request, 'arena.html', dict(
         contest=contest, problems=problems, problem=problem, languages=langs,
+        hidden_languages=hidden_languages, problem_statuses=problem_statuses,
         starters=starters, routing=routing, samples=samples,
         use_wandbox=any(routes[0] == "wandbox" for routes in routing.values()),
         demo_submit=any(routes[1] == 'preview' for routes in routing.values())))
@@ -77,6 +123,8 @@ def execute(request, pid, submit=False):
         return error('Sign in to continue.', 401)
     problem = Problem.objects.select_related('contest').filter(pk=pid, is_active=True).first()
     now = timezone.now()
+    if problem and finished(request.user, problem.contest):
+        return error('You have already submitted and ended this contest.', 403)
     if not problem or not eligible(request.user, problem.contest, now):
         return error('Registration and a live internal contest are required.', 403)
     try:
@@ -141,13 +189,50 @@ def execute(request, pid, submit=False):
         return error('Storage is busy. Check your attempts before retrying.', 503)
 
 
+@require_POST
+@never_cache
+def finish_contest(request, cid):
+    if not request.user.is_authenticated:
+        return error('Sign in to continue.', 401)
+    contest = Contest.objects.filter(pk=cid, is_internal=True).first()
+    if not contest:
+        return error('Contest not found.', 404)
+    if finished(request.user, contest):
+        return JsonResponse({
+            'completed': True,
+            'redirect_url': reverse('arena', args=[contest.pk]) + '?submitted=1',
+        })
+    now = timezone.now()
+    if not (live(contest, now) and services._find_matching_registration(contest, request.user) is not None):
+        return error('Registration and a live internal contest are required.', 403)
+    try:
+        with grading.lock('sqlite-writer', 15) if connection.vendor == 'sqlite' else ExitStack():
+            with transaction.atomic():
+                completion, _ = ContestCompletion.objects.get_or_create(contest=contest, user=request.user)
+    except grading.Timeout:
+        return error('Storage is busy. Please retry shortly.', 429)
+    except OperationalError:
+        return error('Storage is busy. Please retry shortly.', 503)
+    return JsonResponse({
+        'completed': True,
+        'completed_at': completion.completed_at.isoformat(),
+        'redirect_url': reverse('arena', args=[contest.pk]) + '?submitted=1',
+    })
+
+
 @login_required
 @never_cache
 def history(request, cid):
     contest = get_object_or_404(Contest, pk=cid, is_internal=True)
     attempts = Submission.objects.filter(contest=contest, user=request.user).select_related('problem')
     page = Paginator(attempts, 15).get_page(request.GET.get('page'))
-    return render(request, 'history.html', dict(contest=contest, page=page, live=live(contest, timezone.now())))
+    is_finished = finished(request.user, contest)
+    return render(request, 'history.html', dict(
+        contest=contest,
+        page=page,
+        finished=is_finished,
+        live=live(contest, timezone.now()) and not is_finished,
+    ))
 
 
 @require_GET
@@ -165,6 +250,9 @@ def attempt_detail(request, sid):
 
 @login_required
 def boards(request):
+    if not request.user.is_staff:
+        messages.warning(request, 'Leaderboard standings are restricted to club administrators.')
+        return redirect('dashboard')
     now = timezone.now()
     contests = [c for c in Contest.objects.filter(is_internal=True).order_by('-Contest_Date')
                 if c.effective_start <= now]
@@ -176,6 +264,8 @@ def boards(request):
 def rankings(request, cid=None):
     if not request.user.is_authenticated:
         return error('Sign in to continue.', 401)
+    if not request.user.is_staff:
+        return error('Leaderboard standings are available to administrators only.', 403)
     now = timezone.now()
     contests = Contest.objects.filter(is_internal=True)
     if cid is not None:
@@ -206,6 +296,7 @@ def rankings(request, cid=None):
 urlpatterns = [
     path('contests/<int:cid>/code/', editor, name='arena'),
     path('contests/<int:cid>/attempts/', history, name='arena_history'),
+    path('api/contests/<int:cid>/finish/', finish_contest, name='arena_finish'),
     path('api/submissions/<int:sid>/', attempt_detail, name='arena_attempt'),
     path('standings/', boards, name='boards'),
     path('api/problems/<int:pid>/runs/', execute, name='arena_run'),

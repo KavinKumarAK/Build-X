@@ -147,8 +147,8 @@ class Contest(models.Model):
     Contest_Link = models.URLField(
         max_length=200,
         blank=True,
-        default='https://www.hackerrank.com/ctrl-alt-code',
-        help_text="External contest URL (optional for built-in contests)"
+        default='',
+        help_text="External contest URL (used only when Built-in Club Coding Contest is disabled)"
     )
     Contest_Date = models.DateTimeField(default=timezone.now)
     Contest_State = models.BooleanField(default=True, help_text="True if active/upcoming, False if closed")
@@ -202,6 +202,8 @@ class Contest(models.Model):
     def clean(self):
         """Validate contest timing and registration deadline consistency."""
         super().clean()
+        if self.is_internal:
+            self.Contest_Link = ''
         errors = {}
         if self.start_time and self.end_time and self.end_time <= self.start_time:
             errors['end_time'] = "End time must be after start time."
@@ -527,3 +529,20 @@ class LeaderboardEntry(models.Model):
     def __str__(self):
         rank_str = f"#{self.rank}" if self.rank else "Unranked"
         return f"{self.contest.Contest_Name} | {rank_str} {self.user} ({self.total_score} pts)"
+
+
+class ContestCompletion(models.Model):
+    """Records when an individual participant submits and ends an internal contest."""
+
+    contest = models.ForeignKey(Contest, on_delete=models.CASCADE, related_name='completions')
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='contest_completions')
+    completed_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ('-completed_at',)
+        constraints = [
+            models.UniqueConstraint(fields=['contest', 'user'], name='uniq_contest_completion_per_user'),
+        ]
+
+    def __str__(self):
+        return f"{self.contest.Contest_Name} | {self.user} completed at {self.completed_at:%Y-%m-%d %H:%M}"
