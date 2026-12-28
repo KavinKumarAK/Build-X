@@ -1,0 +1,57 @@
+ .env.example                                       |   17 [32m+[m
+ .gitignore                                         |    6 [32m+[m[31m-[m
+ README.md                                          |   73 [32m+[m[31m-[m
+ event/arena.py                                     |  215 [32m+[m
+ event/forms.py                                     |   20 [32m+[m[31m-[m
+ event/grading.py                                   |  101 [32m+[m
+ event/judge.py                                     |  146 [32m+[m
+ event/languages.py                                 |   32 [32m+[m
+ event/local_judge.py                               |   64 [32m+[m
+ event/management/commands/arena_demo.py            |   45 [32m+[m
+ event/management/commands/check_judge.py           |   20 [32m+[m
+ event/management/commands/check_languages.py       |   63 [32m+[m
+ event/migrations/0019_expand_contest_languages.py  |   28 [32m+[m
+ event/models.py                                    |   10 [32m+[m[31m-[m
+ event/services.py                                  |   46 [32m+[m[31m-[m
+ event/static/arena/contest.css                     |   37 [32m+[m
+ event/static/arena/editor.js                       |  101 [32m+[m
+ event/static/arena/vendor/LICENSE                  |   21 [32m+[m
+ event/static/arena/vendor/NOTICE.txt               |    2 [32m+[m
+ event/static/arena/vendor/clike.js                 |  942 [32m++[m
+ event/static/arena/vendor/codemirror.css           |  344 [32m+[m
+ event/static/arena/vendor/codemirror.js            | 9884 [32m++++++++++++++++++++[m
+ event/static/arena/vendor/python.js                |  402 [32m+[m
+ event/templates/arena.html                         |   79 [32m+[m
+ event/templates/boards.html                        |   60 [32m+[m
+ event/templates/contests.html                      |   13 [32m+[m[31m-[m
+ event/templates/history.html                       |   57 [32m+[m
+ event/templates/manage/contest_form.html           |    8 [32m+[m
+ event/test_arena.py                                |  212 [32m+[m
+ event/test_concurrent.py                           |   47 [32m+[m
+ event/test_contest_flow.py                         |  118 [32m+[m
+ event/test_judge_verdicts.py                       |   70 [32m+[m
+ event/test_private_judge.py                        |  127 [32m+[m
+ event/test_rapidapi.py                             |   44 [32m+[m
+ event/tests.py                                     |    2 [32m+[m[31m-[m
+ event/wandbox.py                                   |   82 [32m+[m
+ judge_runtime/LICENSE                              |  277 [32m+[m
+ judge_runtime/README.md                            |   12 [32m+[m
+ .../pylib/python3.15/lib-dynload/README.txt        |    1 [32m+[m
+ judge_runtime/pylib/python3.15/os.py               | 1217 [32m+++[m
+ judge_runtime/pylib/python315.zip                  |  Bin [31m0[m -> [32m11787721[m bytes
+ judge_runtime/python.wasm                          |  Bin [31m0[m -> [32m32520953[m bytes
+ judge_runtime/worker.py                            |  101 [32m+[m
+ judge_vm.py                                        |   38 [32m+[m
+ registration/static/registration/vendor/LICENSE    |   21 [32m+[m
+ registration/static/registration/vendor/NOTICE.txt |    2 [32m+[m
+ .../registration/vendor/bootstrap.bundle.min.js    |    6 [32m+[m
+ .../static/registration/vendor/bootstrap.min.css   |    5 [32m+[m
+ .../static/registration/vendor/icons/LICENSE       |   21 [32m+[m
+ .../vendor/icons/bootstrap-icons.min.css           |    5 [32m+[m
+ .../vendor/icons/fonts/bootstrap-icons.woff        |  Bin [31m0[m -> [32m176032[m bytes
+ .../vendor/icons/fonts/bootstrap-icons.woff2       |  Bin [31m0[m -> [32m130396[m bytes
+ registration/templates/registration/base.html      |    8 [32m+[m[31m-[m
+ requirements.txt                                   |    4 [32m+[m
+ tce_codersclub/settings.py                         |   12 [32m+[m
+ tce_codersclub/urls.py                             |    1 [32m+[m
+ 56 files changed, 15188 insertions(+), 81 deletions(-)
