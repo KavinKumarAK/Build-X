@@ -1,67 +1,768 @@
+
 {% extends "registration/base.html" %}
 {% load static %}
+
 {% block content %}
 <link rel="stylesheet" href="{% static 'arena/contest.css' %}">
+
+<style>
+    .leaderboard-stat {
+        background: var(--bs-body-bg, #fff);
+        border: 1px solid var(--bs-border-color, #dee2e6);
+        border-radius: 14px;
+        padding: 20px;
+        height: 100%;
+    }
+
+    .leaderboard-stat .stat-label {
+        font-size: 0.85rem;
+        color: var(--bs-secondary-color, #6c757d);
+    }
+
+    .leaderboard-stat .stat-value {
+        font-size: 1.8rem;
+        font-weight: 700;
+        margin-top: 8px;
+    }
+
+    .leaderboard-stat i {
+        color: #b58d25;
+        font-size: 1.3rem;
+    }
+
+    .rank-badge {
+        display: inline-flex;
+        justify-content: center;
+        align-items: center;
+        min-width: 32px;
+        height: 32px;
+        padding: 0 8px;
+        border-radius: 8px;
+        font-weight: 600;
+    }
+
+    .rank-gold {
+        background: #fff0bf;
+        color: #856404;
+    }
+
+    .rank-silver {
+        background: #e9ecef;
+        color: #495057;
+    }
+
+    .rank-bronze {
+        background: #f5dfcc;
+        color: #854d27;
+    }
+
+    .leaderboard-toolbar {
+        padding: 16px;
+        border-bottom: 1px solid var(--bs-border-color, #dee2e6);
+    }
+
+    .leaderboard-pagination {
+        padding: 16px;
+        border-top: 1px solid var(--bs-border-color, #dee2e6);
+    }
+
+    #participant-search {
+        min-width: 0;
+    }
+
+    #ranks td {
+        vertical-align: middle;
+    }
+</style>
+
+<!-- Page heading -->
 <div class="arena-head">
-<div><a href="{% url 'manage_contests' %}" class="small">‹ Manage Contests</a><h2>Leaderboard</h2></div>
-<div class="d-flex gap-2 align-items-center" style="min-width:0">
-<select id="scope" class="form-select" aria-label="Leaderboard scope">
-<option value="{% url 'overall' %}">Overall · All internal contests</option>
-{% for c in contests %}<option data-contest="{{ c.pk }}" value="{% url 'standings' c.pk %}" {% if request.GET.contest == c.pk|stringformat:"s" %}selected{% endif %}>{{ c.Contest_Name }} · {{ c.status_label }}</option>{% endfor %}
-</select>
-<button type="button" id="refresh" class="btn btn-outline-dark" aria-label="Refresh standings"><i class="bi bi-arrow-clockwise"></i></button>
-</div></div>
+    <div>
+        <a href="{% url 'manage_contests' %}" class="small">
+            &lsaquo; Manage Contests
+        </a>
+        <h2>Leaderboard</h2>
+    </div>
+
+    <div class="d-flex gap-2 align-items-center"
+         style="min-width:0">
+
+        <select id="scope"
+                class="form-select"
+                aria-label="Leaderboard scope">
+
+            <option value="{% url 'overall' %}">
+                Overall &middot; All internal contests
+            </option>
+
+            {% for c in contests %}
+            <option
+                data-contest="{{ c.pk }}"
+                value="{% url 'standings' c.pk %}"
+                {% if request.GET.contest == c.pk|stringformat:"s" %}
+                    selected
+                {% endif %}>
+                {{ c.Contest_Name }} &middot; {{ c.status_label }}
+            </option>
+            {% endfor %}
+
+        </select>
+
+        <button type="button"
+                id="refresh"
+                class="btn btn-outline-dark"
+                aria-label="Refresh standings">
+            <i class="bi bi-arrow-clockwise"></i>
+        </button>
+    </div>
+</div>
+
+<!-- Summary statistics -->
+<div class="row g-3 mb-4">
+
+    <div class="col-6 col-lg-3">
+        <div class="leaderboard-stat">
+            <i class="bi bi-people"></i>
+            <div class="stat-value" id="stat-participants">--</div>
+            <div class="stat-label">Ranked participants</div>
+        </div>
+    </div>
+
+    <div class="col-6 col-lg-3">
+        <div class="leaderboard-stat">
+            <i class="bi bi-trophy"></i>
+            <div class="stat-value" id="stat-highest">--</div>
+            <div class="stat-label">Highest score</div>
+        </div>
+    </div>
+
+    <div class="col-6 col-lg-3">
+        <div class="leaderboard-stat">
+            <i class="bi bi-bar-chart"></i>
+            <div class="stat-value" id="stat-average">--</div>
+            <div class="stat-label">Average score</div>
+        </div>
+    </div>
+
+    <div class="col-6 col-lg-3">
+        <div class="leaderboard-stat">
+            <i class="bi bi-check-circle"></i>
+            <div class="stat-value" id="stat-solved">--</div>
+            <div class="stat-label">Total problems solved</div>
+        </div>
+    </div>
+
+</div>
+
+<!-- Leaderboard table -->
 <section class="contest-pane">
-  <div class="px-3 py-3 d-flex flex-wrap justify-content-between gap-2 align-items-center"><strong id="my-rank">Loading standings…</strong><span id="notice" role="status" class="text-muted small"></span></div>
-  <div id="freeze" hidden class="alert alert-warning mx-3">Some results are frozen. Scores submitted after the freeze appear when that contest closes.</div>
-  <div class="table-responsive"><table class="table table-hover">
-  <thead><tr><th>Rank</th><th>Participant</th><th>Points</th><th>Solved</th><th>Penalty (Time)</th></tr></thead>
-  <tbody id="ranks"></tbody></table></div>
+
+    <div class="px-3 py-3 d-flex flex-wrap
+                justify-content-between gap-2 align-items-center">
+
+        <strong id="my-rank">Loading standings...</strong>
+
+        <span id="notice"
+              role="status"
+              class="text-muted small">
+        </span>
+    </div>
+
+    <!-- Frozen leaderboard warning -->
+    <div id="freeze"
+         hidden
+         class="alert alert-warning mx-3">
+
+        Some results are frozen. Scores submitted after
+        the freeze appear when that contest closes.
+    </div>
+
+    <!-- Search and export -->
+    <div class="leaderboard-toolbar">
+
+        <div class="row g-2 align-items-center">
+
+            <div class="col-12 col-md">
+                <div class="input-group">
+
+                    <span class="input-group-text">
+                        <i class="bi bi-search"></i>
+                    </span>
+
+                    <input type="search"
+                           id="participant-search"
+                           class="form-control"
+                           placeholder="Search participant..."
+                           aria-label="Search participant">
+
+                    <button type="button"
+                            id="clear-search"
+                            class="btn btn-outline-secondary">
+                        Clear
+                    </button>
+
+                </div>
+            </div>
+
+            <div class="col-auto">
+                <select id="page-size"
+                        class="form-select"
+                        aria-label="Participants per page">
+
+                    <option value="10">10 per page</option>
+                    <option value="25" selected>25 per page</option>
+                    <option value="50">50 per page</option>
+                    <option value="100">100 per page</option>
+
+                </select>
+            </div>
+
+            <div class="col-auto">
+                <button type="button"
+                        id="export-csv"
+                        class="btn btn-outline-success">
+
+                    <i class="bi bi-download"></i>
+                    Export CSV
+
+                </button>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- Ranking table -->
+    <div class="table-responsive">
+
+        <table class="table table-hover mb-0">
+
+            <thead>
+                <tr>
+                    <th>Rank</th>
+                    <th>Participant</th>
+                    <th>Points</th>
+                    <th>Solved</th>
+                    <th>Penalty (Time)</th>
+                </tr>
+            </thead>
+
+            <tbody id="ranks"></tbody>
+
+        </table>
+
+    </div>
+
+    <!-- Pagination -->
+    <div class="leaderboard-pagination d-flex flex-wrap
+                justify-content-between align-items-center gap-3">
+
+        <span id="page-info" class="small text-muted">
+            Loading results...
+        </span>
+
+        <div class="d-flex gap-2 align-items-center">
+
+            <button type="button"
+                    id="previous-page"
+                    class="btn btn-outline-secondary btn-sm"
+                    disabled>
+                <i class="bi bi-chevron-left"></i>
+                Previous
+            </button>
+
+            <span id="page-number" class="small fw-semibold">
+                Page 1 of 1
+            </span>
+
+            <button type="button"
+                    id="next-page"
+                    class="btn btn-outline-secondary btn-sm"
+                    disabled>
+                Next
+                <i class="bi bi-chevron-right"></i>
+            </button>
+
+        </div>
+
+    </div>
+
 </section>
-<details class="mt-3 small text-secondary"><summary>How are ranks calculated?</summary>
-<p class="mt-2">Each problem contributes your highest score. Overall points are summed across ongoing and completed internal contests. Ties are broken by more solved problems, then lower <strong>Penalty</strong> (total time elapsed from contest start to your first Accepted submission for each solved problem, shown as <code>HH:MM:SS</code> and seconds — not program execution time in ms), then an earlier final submission, and finally user ID.</p></details>
+
+<!-- Ranking explanation -->
+<details class="mt-3 small text-secondary">
+
+    <summary>How are ranks calculated?</summary>
+
+    <p class="mt-2">
+        Each problem contributes your highest score.
+        Overall points are summed across ongoing and
+        completed internal contests.
+
+        Ties are broken by more solved problems,
+        then lower <strong>Penalty</strong>
+        (total time elapsed from contest start to your
+        first Accepted submission for each solved problem,
+        shown as <code>HH:MM:SS</code> and seconds,
+        not program execution time in ms),
+        then an earlier final submission,
+        and finally user ID.
+    </p>
+
+</details>
+
 {% endblock %}
+
+
 {% block scripts %}
 <script>
 (() => {
- const get=id=>document.getElementById(id);
- const scope=get('scope'), body=get('ranks'), notice=get('notice');
- let generation=0;
- async function refresh(){
-   const ticket=++generation;
-   try {
-     const res=await fetch(scope.value,{cache:'no-store'});
-     if(!res.ok) throw Error();
-     const data=await res.json();
-     if(ticket!==generation)return;
-     body.replaceChildren();
-     const me=data.rows.find(r=>r.me);
-     get('my-rank').textContent=me?'Your rank · #'+me.rank+' of '+data.rows.length:
-       (data.rows.length?data.rows.length+' ranked participants':'No ranked submissions yet');
-     get('freeze').hidden=data.frozen.length===0;
-     const pad = n => String(n).padStart(2, '0');
-     const formatPenalty = secs => {
-       const total = Math.max(0, Number(secs) || 0);
-       if (!total) return '0 s';
-       const h = Math.floor(total / 3600), m = Math.floor((total % 3600) / 60), s = total % 60;
-       return `${pad(h)}:${pad(m)}:${pad(s)} (${total} s)`;
-     };
-     for(const entry of data.rows){
-       const row=body.insertRow();
-       if(entry.me)row.className='mine';
-       for(const value of [entry.rank,entry.name+(entry.me?' (you)':''),entry.score,entry.solved,formatPenalty(entry.penalty)])
-         row.insertCell().textContent=value;
-     }
-     notice.textContent='Updated '+new Date().toLocaleTimeString()+' · Refreshes every 30s';
-   }catch{if(ticket===generation) notice.textContent='Refresh failed. Check your connection and sign-in.'}
- }
- scope.onchange=()=>{
-   const id=scope.selectedOptions[0].dataset.contest;
-   history.replaceState(null,'',location.pathname+(id?'?contest='+id:''));
-   body.replaceChildren();get('my-rank').textContent='Loading standings…';get('freeze').hidden=true;refresh();
- };
- get('refresh').onclick=refresh;
- refresh(); setInterval(()=>{if(!document.hidden) refresh()},30000);
+
+    const get = id => document.getElementById(id);
+
+    const scope = get('scope');
+    const body = get('ranks');
+    const notice = get('notice');
+    const search = get('participant-search');
+    const pageSize = get('page-size');
+
+    let currentPage = 1;
+    let generation = 0;
+    let searchTimer;
+    let hasNext = false;
+    let hasPrevious = false;
+    let loading = false;
+
+    // Format penalty seconds.
+    const pad = n => String(n).padStart(2, '0');
+
+    function formatPenalty(secs) {
+
+        const total = Math.max(
+            0,
+            Math.floor(Number(secs) || 0)
+        );
+
+        if (!total) return '0 s';
+
+        const h = Math.floor(total / 3600);
+        const m = Math.floor((total % 3600) / 60);
+        const s = total % 60;
+
+        return `${pad(h)}:${pad(m)}:${pad(s)} (${total} s)`;
+    }
+
+    // Construct API URL.
+    function buildURL(paginated = true) {
+
+        const url = new URL(
+            scope.value,
+            window.location.origin
+        );
+
+        url.searchParams.set(
+            'search',
+            search.value.trim()
+        );
+
+        if (paginated) {
+            url.searchParams.set('page', currentPage);
+            url.searchParams.set('page_size', pageSize.value);
+        }
+
+        return url;
+    }
+
+    // Display a message inside the table.
+    function showMessage(message) {
+
+        body.replaceChildren();
+
+        const row = body.insertRow();
+        const cell = row.insertCell();
+
+        cell.colSpan = 5;
+        cell.className = 'text-center text-muted py-5';
+        cell.textContent = message;
+    }
+
+    // Update summary cards.
+    function updateStatistics(stats) {
+
+        get('stat-participants').textContent =
+            stats.total_participants;
+
+        get('stat-highest').textContent =
+            stats.highest_score;
+
+        get('stat-average').textContent =
+            Number(stats.average_score).toFixed(2);
+
+        get('stat-solved').textContent =
+            stats.total_solved;
+    }
+
+    // Display leaderboard rows.
+    function renderRows(rows) {
+
+        body.replaceChildren();
+
+        for (const entry of rows) {
+
+            const row = body.insertRow();
+
+            if (entry.me) {
+                row.className = 'mine';
+            }
+
+            const rankCell = row.insertCell();
+            const rankBadge = document.createElement('span');
+
+            rankBadge.className = 'rank-badge';
+            rankBadge.textContent = entry.rank;
+
+            if (entry.rank === 1) {
+                rankBadge.classList.add('rank-gold');
+            } else if (entry.rank === 2) {
+                rankBadge.classList.add('rank-silver');
+            } else if (entry.rank === 3) {
+                rankBadge.classList.add('rank-bronze');
+            }
+
+            rankCell.appendChild(rankBadge);
+
+            const values = [
+                entry.name + (entry.me ? ' (you)' : ''),
+                entry.score,
+                entry.solved,
+                formatPenalty(entry.penalty)
+            ];
+
+            for (const value of values) {
+                row.insertCell().textContent = value;
+            }
+        }
+    }
+
+    // Enable or disable pagination controls.
+    function updateButtons() {
+
+        get('previous-page').disabled =
+            loading || !hasPrevious;
+
+        get('next-page').disabled =
+            loading || !hasNext;
+    }
+
+    // Update pagination information.
+    function updatePagination(pagination, rowCount) {
+
+        currentPage = pagination.current_page;
+
+        const total = pagination.total_results;
+
+        const start = total
+            ? (currentPage - 1) * pagination.page_size + 1
+            : 0;
+
+        const end = total
+            ? start + rowCount - 1
+            : 0;
+
+        get('page-info').textContent =
+            `Showing ${start}-${end} of ${total} participants`;
+
+        get('page-number').textContent =
+            `Page ${currentPage} of ${pagination.total_pages}`;
+
+        hasPrevious = pagination.has_previous;
+        hasNext = pagination.has_next;
+
+        updateButtons();
+    }
+
+    // Fetch updated leaderboard.
+    async function refresh() {
+
+        const ticket = ++generation;
+
+        loading = true;
+        updateButtons();
+
+        try {
+
+            const res = await fetch(
+                buildURL(),
+                { cache: 'no-store' }
+            );
+
+            if (!res.ok) {
+                throw new Error(`HTTP ${res.status}`);
+            }
+
+            const data = await res.json();
+
+            // Ignore outdated responses.
+            if (ticket !== generation) return;
+
+            updateStatistics(data.statistics);
+
+            const total = data.statistics.total_participants;
+
+            get('my-rank').textContent = total
+                ? `${total} ranked participant${total === 1 ? '' : 's'}`
+                : 'No ranked submissions yet';
+
+            get('freeze').hidden =
+                data.frozen.length === 0;
+
+            if (data.rows.length === 0) {
+
+                showMessage(
+                    search.value.trim()
+                        ? 'No matching participants found.'
+                        : 'No ranked submissions yet.'
+                );
+
+            } else {
+                renderRows(data.rows);
+            }
+
+            updatePagination(
+                data.pagination,
+                data.rows.length
+            );
+
+            notice.textContent =
+                'Updated ' +
+                new Date().toLocaleTimeString() +
+                ' \u00B7 Refreshes every 30s';
+
+        } catch (error) {
+
+            if (ticket === generation) {
+
+                notice.textContent =
+                    'Refresh failed. Check your connection and sign-in.';
+
+                showMessage('Unable to load standings.');
+
+                get('my-rank').textContent = 'Standings unavailable';
+                get('freeze').hidden = true;
+                get('page-info').textContent = 'Results unavailable';
+                get('page-number').textContent = '--';
+
+                for (const id of [
+                    'stat-participants',
+                    'stat-highest',
+                    'stat-average',
+                    'stat-solved'
+                ]) {
+                    get(id).textContent = '--';
+                }
+
+                hasNext = false;
+                hasPrevious = false;
+
+                console.error(error);
+            }
+
+        } finally {
+
+            if (ticket === generation) {
+                loading = false;
+                updateButtons();
+            }
+        }
+    }
+
+    // Participant search with debounce.
+    search.addEventListener('input', () => {
+
+        clearTimeout(searchTimer);
+
+        currentPage = 1;
+        generation++;
+        loading = true;
+        updateButtons();
+
+        searchTimer = setTimeout(refresh, 350);
+    });
+
+    // Clear search.
+    get('clear-search').onclick = () => {
+
+        clearTimeout(searchTimer);
+        search.value = '';
+        currentPage = 1;
+
+        refresh();
+    };
+
+    // Page size selection.
+    pageSize.onchange = () => {
+
+        clearTimeout(searchTimer);
+        currentPage = 1;
+
+        refresh();
+    };
+
+    // Previous page.
+    get('previous-page').onclick = () => {
+
+        if (!loading && hasPrevious) {
+            currentPage--;
+            refresh();
+        }
+    };
+
+    // Next page.
+    get('next-page').onclick = () => {
+
+        if (!loading && hasNext) {
+            currentPage++;
+            refresh();
+        }
+    };
+
+    // Contest selection.
+    scope.onchange = () => {
+
+        clearTimeout(searchTimer);
+
+        const id = scope.selectedOptions[0].dataset.contest;
+
+        history.replaceState(
+            null,
+            '',
+            location.pathname + (id ? '?contest=' + id : '')
+        );
+
+        currentPage = 1;
+        search.value = '';
+
+        showMessage('Loading standings...');
+
+        get('my-rank').textContent = 'Loading standings...';
+        get('freeze').hidden = true;
+
+        refresh();
+    };
+
+    // Escape CSV fields and prevent formula injection.
+    function csvCell(value) {
+
+        let text = String(value ?? '');
+
+        if (/^[\s]*[=+\-@]|^[\t\r\n]/.test(text)) {
+            text = "'" + text;
+        }
+
+        return '"' + text.replace(/"/g, '""') + '"';
+    }
+
+    // Export all matching participants, not just current page.
+    get('export-csv').onclick = async () => {
+
+        const button = get('export-csv');
+
+        button.disabled = true;
+        button.textContent = 'Exporting...';
+
+        try {
+
+            const res = await fetch(
+                buildURL(false),
+                { cache: 'no-store' }
+            );
+
+            if (!res.ok) {
+                throw new Error(`HTTP ${res.status}`);
+            }
+
+            const data = await res.json();
+
+            const records = [
+                [
+                    'Rank',
+                    'Participant',
+                    'Points',
+                    'Solved',
+                    'Penalty Seconds'
+                ]
+            ];
+
+            for (const row of data.rows) {
+
+                records.push([
+                    row.rank,
+                    row.name,
+                    row.score,
+                    row.solved,
+                    row.penalty
+                ]);
+            }
+
+            const csv = records.map(
+                record => record.map(csvCell).join(',')
+            ).join('\r\n');
+
+            const blob = new Blob(
+                ['\uFEFF', csv],
+                { type: 'text/csv;charset=utf-8;' }
+            );
+
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+
+            link.href = url;
+            link.download = 'leaderboard.csv';
+
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+        } catch (error) {
+
+            notice.textContent = 'CSV export failed.';
+            console.error(error);
+
+        } finally {
+
+            button.disabled = false;
+            button.replaceChildren();
+
+            const icon = document.createElement('i');
+            icon.className = 'bi bi-download';
+
+            button.append(
+                icon,
+                document.createTextNode(' Export CSV')
+            );
+        }
+    };
+
+    // Manual refresh.
+    get('refresh').onclick = () => {
+        clearTimeout(searchTimer);
+        refresh();
+    };
+
+    // Initial load.
+    refresh();
+
+    // Automatic refresh every 30 seconds.
+    setInterval(() => {
+
+        if (!document.hidden && !loading) {
+            refresh();
+        }
+
+    }, 30000);
+
 })();
 </script>
+
 {% endblock %}

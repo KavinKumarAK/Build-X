@@ -344,7 +344,7 @@ def contest_scores(contest, respect_freeze=False):
     ).order_by('submitted_at', 'id')
 
     if respect_freeze and contest.freeze_leaderboard_at:
-        submissions = submissions.filter(submitted_at__lte=contest.freeze_leaderboard_at)
+        submissions = submissions.filter(submitted_at__lt=contest.freeze_leaderboard_at)
 
     per_user = {}
     start_ref = contest.effective_start

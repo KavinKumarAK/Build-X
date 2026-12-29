@@ -259,38 +259,150 @@ def boards(request):
     return render(request, 'boards.html', {'contests': contests})
 
 
+
 @require_GET
 @never_cache
 def rankings(request, cid=None):
     if not request.user.is_authenticated:
         return error('Sign in to continue.', 401)
+
     if not request.user.is_staff:
-        return error('Leaderboard standings are available to administrators only.', 403)
+        return error(
+            'Leaderboard standings are available to administrators only.',
+            403
+        )
+
     now = timezone.now()
     contests = Contest.objects.filter(is_internal=True)
+
     if cid is not None:
         contests = contests.filter(pk=cid)
+
     totals, frozen = {}, []
     found = False
+
     for contest in contests:
         if contest.effective_start > now:
             continue
+
         found = True
-        freeze = bool(live(contest, now) and contest.freeze_leaderboard_at and contest.freeze_leaderboard_at <= now)
+
+        freeze = bool(
+            live(contest, now)
+            and contest.freeze_leaderboard_at
+            and contest.freeze_leaderboard_at <= now
+        )
+
         if freeze:
             frozen.append(contest.pk)
+
         for uid, item in services.contest_scores(contest, freeze).items():
-            row = totals.setdefault(uid, dict(name=item['user'].username, score=0, solved=0, penalty=0,
-                                               last=item['last_submission_at'], me=uid == request.user.pk))
+            row = totals.setdefault(
+                uid,
+                dict(
+                    name=item['user'].username,
+                    score=0,
+                    solved=0,
+                    penalty=0,
+                    last=item['last_submission_at'],
+                    me=uid == request.user.pk
+                )
+            )
+
             row['score'] += item['total_score']
             row['solved'] += item['problems_solved']
             row['penalty'] += item['total_penalty_seconds']
-            row['last'] = max(row['last'], item['last_submission_at'])
+            row['last'] = max(
+                row['last'],
+                item['last_submission_at']
+            )
+
     if cid is not None and not found:
         return error('Contest unavailable.', 404)
-    ids = sorted(totals, key=lambda i: (-totals[i]['score'], -totals[i]['solved'],
-                                        totals[i]['penalty'], totals[i]['last'], i))
-    return JsonResponse(dict(frozen=frozen, rows=[dict(rank=n, **totals[i]) for n, i in enumerate(ids, 1)]))
+
+    # Calculate rankings before search and pagination.
+    ids = sorted(
+        totals,
+        key=lambda i: (
+            -totals[i]['score'],
+            -totals[i]['solved'],
+            totals[i]['penalty'],
+            totals[i]['last'],
+            i
+        )
+    )
+
+    rows = [
+        dict(rank=n, **totals[i])
+        for n, i in enumerate(ids, 1)
+    ]
+
+    # Statistics for the entire selected leaderboard.
+    total_participants = len(rows)
+
+    statistics = {
+        'total_participants': total_participants,
+        'highest_score': max(
+            (row['score'] for row in rows),
+            default=0
+        ),
+        'average_score': round(
+            sum(row['score'] for row in rows)
+            / total_participants, 2
+        ) if total_participants else 0,
+        'total_solved': sum(
+            row['solved'] for row in rows
+        ),
+    }
+
+    # Case-insensitive participant search.
+    search = request.GET.get('search', '').strip().casefold()
+
+    if search:
+        rows = [
+            row for row in rows
+            if search in row['name'].casefold()
+        ]
+
+    filtered_count = len(rows)
+
+    response = {
+        'frozen': frozen,
+        'rows': rows,
+        'statistics': statistics,
+        'filtered_count': filtered_count,
+    }
+
+    # Optional pagination.
+    if 'page' in request.GET or 'page_size' in request.GET:
+
+        try:
+            page_size = int(
+                request.GET.get('page_size', 25)
+            )
+        except (ValueError, TypeError):
+            page_size = 25
+
+        page_size = max(1, min(page_size, 100))
+
+        paginator = Paginator(rows, page_size)
+
+        page = paginator.get_page(
+            request.GET.get('page', 1)
+        )
+
+        response['rows'] = list(page.object_list)
+
+        response['pagination'] = {
+            'current_page': page.number,
+            'total_pages': paginator.num_pages,
+            'page_size': page_size,
+            'total_results': filtered_count,
+            'has_next': page.has_next(),
+            'has_previous': page.has_previous(),
+        }
+
+    return JsonResponse(response)
 
 
 urlpatterns = [
