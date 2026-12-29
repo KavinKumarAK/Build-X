@@ -409,8 +409,8 @@ def generate_certificate_pdf(reg_item):
         buffer.seek(0)
         overlay_reader = PdfReader(buffer)
 
-        template_page.merge_page(overlay_reader.pages[0])
         writer.add_page(template_page)
+        writer.pages[0].merge_page(overlay_reader.pages[0])
 
         out_buffer = BytesIO()
         writer.write(out_buffer)
