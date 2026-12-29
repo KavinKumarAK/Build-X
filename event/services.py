@@ -4,9 +4,10 @@ import re
 import uuid
 
 from django.core.exceptions import ValidationError
-from django.db import transaction
+from django.db import connection,transaction
 from django.db.models import Count, Max, Q, Sum
 from django.db.models.functions import Coalesce
+from django.utils import timezone
 
 from registration.models import Registration
 from registration.views import extract_reg_no, generate_unique_cert_no
@@ -31,7 +32,12 @@ from .testcase_storage import (
 )
 
 
-EVALUATED_EXCLUDE_STATUSES = ('PENDING', 'RUNNING', 'DISQUALIFIED')
+EVALUATED_EXCLUDE_STATUSES = (
+    'PENDING',
+    'RUNNING',
+    'SYSTEM_ERROR',
+    'DISQUALIFIED',
+)
 VALID_DIFFICULTIES = {code for code, _ in Problem.DIFFICULTY_CHOICES}
 
 
@@ -335,6 +341,98 @@ def _find_matching_registration(contest, user):
     return Registration.objects.filter(contest_q).filter(user_q).first()
 
 
+def _find_matching_registrations_bulk(contest, users):
+    """Find matching registrations without querying once per user
+    for ordinary ASCII registrations on SQLite.
+    """
+
+    contest_q = (
+        Q(contest=contest)
+        | Q(
+            contest__isnull=True,
+            Event_Name__iexact=contest.Contest_Name
+        )
+    )
+
+    registrations = Registration.objects.filter(
+        contest_q
+    ).only(
+        'id', 'Reg_No', 'Email_id'
+    ).order_by('-id')
+
+    users = list(users)
+    registrations = list(registrations)
+
+    # Preserve database-specific case matching semantics.
+    if (
+        connection.vendor != 'sqlite'
+        or any(
+            not (reg.Reg_No or '').isascii()
+            or not (reg.Email_id or '').isascii()
+            for reg in registrations
+        )
+    ):
+        return {
+            user.pk: _find_matching_registration(contest, user)
+            for user in users
+        }
+
+    by_reg_no = {}
+    by_email = {}
+
+    for reg in registrations:
+
+        if reg.Reg_No:
+            by_reg_no.setdefault(
+                reg.Reg_No.lower(), reg
+            )
+
+        if reg.Email_id:
+            by_email.setdefault(
+                reg.Email_id.lower(), reg
+            )
+
+    matches = {}
+
+    for user in users:
+
+        reg_no = extract_reg_no(user.username)
+
+        # Preserve matching behaviour for non-ASCII identifiers.
+        if (
+            not (reg_no or '').isascii()
+            or not (user.email or '').isascii()
+        ):
+            matches[user.pk] = _find_matching_registration(
+                contest, user
+            )
+            continue
+
+        reg_match = (
+            by_reg_no.get(reg_no.lower())
+            if reg_no else None
+        )
+
+        email_match = (
+            by_email.get(user.email.lower())
+            if user.email else None
+        )
+
+        candidates = [
+            reg for reg in (reg_match, email_match)
+            if reg is not None
+        ]
+
+        matches[user.pk] = max(
+            candidates,
+            key=lambda reg: reg.pk,
+            default=None
+        )
+
+    return matches
+
+
+
 def contest_scores(contest, respect_freeze=False):
     """Read-only standings for participant views and persisted admin rankings."""
     submissions = Submission.objects.filter(contest=contest).exclude(
@@ -344,7 +442,7 @@ def contest_scores(contest, respect_freeze=False):
     ).order_by('submitted_at', 'id')
 
     if respect_freeze and contest.freeze_leaderboard_at:
-        submissions = submissions.filter(submitted_at__lte=contest.freeze_leaderboard_at)
+        submissions = submissions.filter(submitted_at__lt=contest.freeze_leaderboard_at)
 
     per_user = {}
     start_ref = contest.effective_start
@@ -385,55 +483,133 @@ def contest_scores(contest, respect_freeze=False):
     return per_user
 
 
+
 @transaction.atomic
 def recalculate_contest_leaderboard(contest, respect_freeze=False):
-    """
-    Recompute rank, total_score, problems_solved, and penalty seconds for a contest.
-    Designed for both Django Admin actions and teammate judge/leaderboard integration.
-    """
+    """Recompute leaderboard entries using batched database operations."""
+
+    # Serialize recalculations for the same contest on databases
+    # supporting row-level locks.
+    Contest.objects.select_for_update().get(pk=contest.pk)
+
     per_user = contest_scores(contest, respect_freeze)
-    # Remove stale entries for users with zero remaining non-disqualified submissions
-    LeaderboardEntry.objects.filter(contest=contest).exclude(user_id__in=per_user.keys()).delete()
 
-    entries = []
-    for uid, data in per_user.items():
-        total_score = data['total_score']
-        problems_solved = data['problems_solved']
-        total_penalty_seconds = data['total_penalty_seconds']
-        reg = _find_matching_registration(contest, data['user'])
-        reg_no = (reg.Reg_No if reg and reg.Reg_No else extract_reg_no(data['user'].username))[:20]
+    # Remove stale leaderboard entries.
+    LeaderboardEntry.objects.filter(
+        contest=contest
+    ).exclude(
+        user_id__in=per_user.keys()
+    ).delete()
 
-        entry, _ = LeaderboardEntry.objects.update_or_create(
-            contest=contest,
-            user=data['user'],
-            defaults={
-                'reg_no': reg_no,
-                'total_score': total_score,
-                'problems_solved': problems_solved,
-                'total_penalty_seconds': total_penalty_seconds,
-                'submissions_count': data['submissions_count'],
-                'last_submission_at': data['last_submission_at'],
-            },
+    if not per_user:
+        return 0
+
+    # Retrieve matching registrations in one query.
+    registrations = _find_matching_registrations_bulk(
+        contest,
+        [data['user'] for data in per_user.values()]
+    )
+
+    # Retrieve all existing leaderboard entries together.
+    existing_entries = {
+        entry.user_id: entry
+        for entry in LeaderboardEntry.objects.filter(
+            contest=contest
         )
-        entries.append(entry)
+    }
 
-    entries.sort(
-        key=lambda e: (
-            -e.total_score,
-            -e.problems_solved,
-            e.total_penalty_seconds,
-            e.last_submission_at.timestamp() if e.last_submission_at else float('inf'),
-            e.user_id,
+    # Preserve the existing ranking rules.
+    ranked_users = sorted(
+        per_user,
+        key=lambda uid: (
+            -per_user[uid]['total_score'],
+            -per_user[uid]['problems_solved'],
+            per_user[uid]['total_penalty_seconds'],
+            (
+                per_user[uid]['last_submission_at'].timestamp()
+                if per_user[uid]['last_submission_at']
+                else float('inf')
+            ),
+            uid,
         )
     )
 
-    for idx, entry in enumerate(entries, start=1):
-        if entry.rank != idx:
-            entry.rank = idx
-            entry.save(update_fields=['rank'])
+    to_create = []
+    to_update = []
+    update_fields = [
+    'reg_no',
+    'total_score',
+    'problems_solved',
+    'total_penalty_seconds',
+    'submissions_count',
+    'last_submission_at',
+    'rank',
+    'updated_at',
+]
+    for rank, uid in enumerate(ranked_users, start=1):
 
-    return len(entries)
+        data = per_user[uid]
+        reg = registrations.get(uid)
 
+        reg_no = (
+            reg.Reg_No
+            if reg and reg.Reg_No
+            else extract_reg_no(data['user'].username)
+        )[:20]
+
+        values = {
+            'reg_no': reg_no,
+            'total_score': data['total_score'],
+            'problems_solved': data['problems_solved'],
+            'total_penalty_seconds': data[
+                'total_penalty_seconds'
+            ],
+            'submissions_count': data['submissions_count'],
+            'last_submission_at': data['last_submission_at'],
+            'rank': rank,
+        }
+
+        entry = existing_entries.get(uid)
+
+        if entry is None:
+
+            to_create.append(
+                LeaderboardEntry(
+                    contest=contest,
+                    user_id=uid,
+                    **values
+                )
+            )
+
+        else:
+
+            changed = False
+
+            for field, value in values.items():
+                if getattr(entry, field) != value:
+                    setattr(entry, field, value)
+                    changed = True
+
+            if changed:
+                entry.updated_at = timezone.now()
+                to_update.append(entry)
+
+    # Insert new entries in batches.
+    if to_create:
+        LeaderboardEntry.objects.bulk_create(
+            to_create,
+            batch_size=100
+        )
+
+    # Update only entries whose values have changed.
+    if to_update:
+        LeaderboardEntry.objects.bulk_update(
+            to_update,
+            update_fields,
+            batch_size=100
+        )
+
+    return len(ranked_users)
 
 @transaction.atomic
 def sync_leaderboard_to_registrations(contest):

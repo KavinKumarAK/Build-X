@@ -10,6 +10,7 @@ from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
+from django.views.decorators.cache import never_cache
 
 from event.forms import (
     ContestManageForm,
@@ -153,33 +154,123 @@ def events(request):
         'registered_event_ids': registered_event_ids,
         'registered_event_names': registered_event_names,
     })
-
-
+@never_cache
 def contests(request):
+    """Display contests and participant-specific entry availability."""
+
+    from django.db.models import BooleanField, Exists, OuterRef, Q, Value
+    from django.utils import timezone
+
+    from .arena import live
+
+    now = timezone.now()
+
     contests_qs = Contest.objects.annotate(
         reg_count=Count('registrations', distinct=True)
     ).order_by('-Contest_Date')
+
     registered_contest_ids = set()
     registered_event_names = set()
     finished_contest_ids = set()
+
     if request.user.is_authenticated:
-        user_regs = Registration.objects.filter(models_q_filter(request.user))
-        registered_contest_ids = set(
-            user_regs.exclude(contest__isnull=True).values_list('contest_id', flat=True)
-        )
-        registered_event_names = set(user_regs.values_list('Event_Name', flat=True))
-        finished_contest_ids = set(
-            ContestCompletion.objects.filter(user=request.user).values_list('contest_id', flat=True)
+
+        user_regs = Registration.objects.filter(
+            models_q_filter(request.user)
         )
 
+        registered_event_names = set(
+            user_regs.values_list(
+                'Event_Name', flat=True
+            )
+        )
+
+        matching_registrations = user_regs.filter(
+            Q(contest_id=OuterRef('pk'))
+            | Q(
+                contest__isnull=True,
+                Event_Name__iexact=OuterRef('Contest_Name')
+            )
+        )
+
+        contests_qs = contests_qs.annotate(
+            participant_registered=Exists(
+                matching_registrations
+            )
+        )
+
+        finished_contest_ids = set(
+            ContestCompletion.objects.filter(
+                user=request.user
+            ).values_list(
+                'contest_id', flat=True
+            )
+        )
+
+    else:
+
+        contests_qs = contests_qs.annotate(
+            participant_registered=Value(
+                False,
+                output_field=BooleanField()
+            )
+        )
+
+    contests_list = list(contests_qs)
+
+    direct_entry_contest_ids = set()
+    live_contest_ids = set()
+
+    for contest in contests_list:
+
+        contest.entry_live = live(contest, now)
+
+        contest.participant_finished = (
+            contest.pk in finished_contest_ids
+        )
+
+        if contest.participant_registered:
+            registered_contest_ids.add(contest.pk)
+
+        if not contest.Contest_State:
+            contest.entry_status = 'Closed'
+
+        elif contest.end_time and now >= contest.end_time:
+            contest.entry_status = 'Ended'
+
+        elif now < contest.effective_start:
+            contest.entry_status = 'Upcoming'
+
+        elif contest.entry_live:
+            contest.entry_status = 'Ongoing'
+
+        else:
+            contest.entry_status = 'Active'
+
+        if contest.entry_live:
+            live_contest_ids.add(contest.pk)
+
+        contest.direct_entry_available = bool(
+            request.user.is_authenticated
+            and contest.is_internal
+            and contest.allow_direct_entry
+            and contest.entry_live
+            and contest.participant_registered
+            and not contest.participant_finished
+        )
+
+        if contest.direct_entry_available:
+            direct_entry_contest_ids.add(contest.pk)
+
     return render(request, 'contests.html', {
-        'contests': contests_qs,
+        'contests': contests_list,
         'title': 'Contests',
         'registered_contest_ids': registered_contest_ids,
         'registered_event_names': registered_event_names,
         'finished_contest_ids': finished_contest_ids,
+        'direct_entry_contest_ids': direct_entry_contest_ids,
+        'live_contest_ids': live_contest_ids,
     })
-
 
 @coordinator_required
 def manage_contests(request):

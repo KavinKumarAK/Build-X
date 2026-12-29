@@ -2,110 +2,309 @@
 {% load static %}
 
 {% block content %}
+
 <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-2">
+
   <div>
-    <h2 class="mb-1"><i class="bi bi-code-slash text-danger me-2"></i>Coding Contests & Challenges</h2>
-    <p class="text-muted small mb-0">Competitive programming rounds organized by Algo Geeks Club.</p>
+    <h2 class="mb-1">
+      <i class="bi bi-code-slash text-danger me-2"></i>
+      Coding Contests &amp; Challenges
+    </h2>
+
+    <p class="text-muted small mb-0">
+      Competitive programming rounds organized by Algo Geeks Club.
+    </p>
   </div>
+
   <div class="d-flex flex-wrap gap-2">
+
     {% if user.is_staff %}
-      <a href="{% url 'manage_contests' %}" class="btn btn-dark"><i class="bi bi-sliders me-1" aria-hidden="true"></i>Manage Contests</a>
+      <a href="{% url 'manage_contests' %}" class="btn btn-dark">
+        <i class="bi bi-sliders me-1" aria-hidden="true"></i>
+        Manage Contests
+      </a>
     {% endif %}
-    <a href="{% url 'Contest_Registration' %}" class="btn btn-tce"><i class="bi bi-pencil-square me-1" aria-hidden="true"></i>Contest Registration</a>
-    <a href="{% url 'contest_feedback' %}" class="btn btn-outline-secondary"><i class="bi bi-chat-left-dots me-1" aria-hidden="true"></i>Give Feedback</a>
+
+    <a href="{% url 'Contest_Registration' %}" class="btn btn-tce">
+      <i class="bi bi-pencil-square me-1" aria-hidden="true"></i>
+      Contest Registration
+    </a>
+
+    <a href="{% url 'contest_feedback' %}" class="btn btn-outline-secondary">
+      <i class="bi bi-chat-left-dots me-1" aria-hidden="true"></i>
+      Give Feedback
+    </a>
+
   </div>
+
 </div>
 
 <div class="row g-4">
+
   {% if contests %}
+
     {% for contest in contests %}
-    <div class="col-lg-4 col-md-6">
-      <div class="card card-modern h-100 d-flex flex-column">
-        {% if contest.Contest_Poster %}
-          <img src="{{ contest.Contest_Poster }}" class="card-img-top" alt="{{ contest.Contest_Name }}" style="height: 180px; object-fit: cover;">
-        {% else %}
-          <div class="bg-light text-center py-5 border-bottom">
-            <i class="bi bi-trophy text-warning" style="font-size: 3rem;"></i>
-          </div>
-        {% endif %}
 
-        <div class="card-body d-flex flex-column p-4">
-          <div class="d-flex justify-content-between align-items-center mb-2">
-            <span class="badge {% if contest.Contest_State and contest.status_label != 'Ended' %}badge-open{% else %}badge-closed{% endif %}">
-              {% if contest.Contest_State %}<i class="bi bi-circle-fill me-1 small" aria-hidden="true"></i>{{ contest.status_label }}{% else %}Completed{% endif %}
-            </span>
-            <small class="text-muted tabular-nums"><i class="bi bi-calendar3 me-1" aria-hidden="true"></i>{{ contest.effective_start|date:"M d, Y" }}</small>
-          </div>
+      <div class="col-lg-4 col-md-6">
 
-          <h5 class="card-title fw-bold text-dark mb-2">{{ contest.Contest_Name }}</h5>
+        <div class="card card-modern h-100 d-flex flex-column">
 
-          <div class="card-text text-muted small mb-4 flex-grow-1">
-            {% if contest.Contest_Rich_Description %}
-              {{ contest.Contest_Rich_Description|safe }}
-            {% elif contest.Contest_Description %}
-              <p>{{ contest.Contest_Description }}</p>
-            {% else %}
-              <p class="fst-italic text-secondary">Sharpen your algorithms and data structures in this monthly coding round.</p>
-            {% endif %}
-            {% if contest.registration_deadline %}
-              <p class="mb-0 mt-2 text-secondary tabular-nums"><i class="bi bi-hourglass-split me-1" aria-hidden="true"></i>Register by {{ contest.registration_deadline|date:"M d, Y h:i A" }}</p>
-            {% endif %}
-          </div>
+          {% if contest.Contest_Poster %}
 
-          {% if contest.is_internal %}
-          <div class="mb-3">
-            {% if user.is_authenticated %}<a class="btn btn-sm btn-outline-secondary" href="{% url "arena_history" contest.pk %}">My submissions</a>{% endif %}
-            {% if contest.allow_direct_entry and contest.is_ongoing or contest.allow_direct_entry and contest.status_label == "Active" %}
-            {% if contest.id in registered_contest_ids or contest.Contest_Name in registered_event_names %}
-              {% if contest.id in finished_contest_ids %}
-                <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1 align-self-center">
-                  <i class="bi bi-check-circle-fill me-1" aria-hidden="true"></i>Contest Submitted
-                </span>
-              {% else %}
-                <a class="btn btn-sm btn-tce" href="{% url "arena" contest.pk %}">Open editor</a>
-              {% endif %}
-            {% endif %}{% endif %}
-          </div>
-          {% endif %}
-          <div class="mt-auto pt-3 border-top d-flex justify-content-between align-items-center gap-2">
-            <small class="text-muted tabular-nums"><i class="bi bi-clock me-1" aria-hidden="true"></i>{{ contest.effective_start|time:"h:i A" }}</small>
-            <div class="d-flex flex-wrap gap-1 justify-content-end">
-              {% if contest.Contest_State %}
-                {% if not contest.is_internal and contest.Contest_Link %}
-                  <a href="{{ contest.Contest_Link }}" class="btn btn-sm btn-dark" target="_blank" rel="noopener" title="Open external contest link">
-                    <i class="bi bi-box-arrow-up-right me-1" aria-hidden="true"></i>External Contest
-                  </a>
-                {% endif %}
-                {% if contest.id in registered_contest_ids or contest.Contest_Name in registered_event_names %}
-                  <span class="badge bg-success-subtle text-success border border-success-subtle align-self-center px-2 py-1">
-                    <i class="bi bi-check2 me-1" aria-hidden="true"></i>Registered
-                  </span>
-                {% elif contest.is_registration_open %}
-                  <a href="{% url 'Contest_Registration' %}?contest={{ contest.id }}" class="btn btn-sm btn-tce">Register</a>
-                {% else %}
-                  <span class="badge bg-secondary align-self-center">Registration Closed</span>
-                {% endif %}
-              {% else %}
-                <span class="badge bg-secondary me-1">Closed</span>
-                <a href="{% url 'certificate' %}" class="btn btn-sm btn-outline-tce">Certificate</a>
-              {% endif %}
+            <img
+              src="{{ contest.Contest_Poster }}"
+              class="card-img-top"
+              alt="{{ contest.Contest_Name }}"
+              style="height: 180px; object-fit: cover;"
+            >
+
+          {% else %}
+
+            <div class="bg-light text-center py-5 border-bottom">
+              <i class="bi bi-trophy text-warning" style="font-size: 3rem;"></i>
             </div>
+
+          {% endif %}
+
+          <div class="card-body d-flex flex-column p-4">
+
+            <div class="d-flex justify-content-between align-items-center mb-2">
+
+              {% if contest.entry_live %}
+
+                <span class="badge bg-success">
+                  <i class="bi bi-circle-fill me-1 small" aria-hidden="true"></i>
+                  Ongoing
+                </span>
+
+              {% elif contest.entry_status == 'Upcoming' %}
+
+                <span class="badge bg-warning text-dark">
+                  <i class="bi bi-clock me-1" aria-hidden="true"></i>
+                  Upcoming
+                </span>
+
+              {% else %}
+
+                <span class="badge badge-closed">
+                  {{ contest.entry_status }}
+                </span>
+
+              {% endif %}
+
+              <small class="text-muted tabular-nums">
+                <i class="bi bi-calendar3 me-1" aria-hidden="true"></i>
+                {{ contest.effective_start|date:"M d, Y" }}
+              </small>
+
+            </div>
+
+            <h5 class="card-title fw-bold text-dark mb-2">
+              {{ contest.Contest_Name }}
+            </h5>
+
+            <div class="card-text text-muted small mb-4 flex-grow-1">
+
+              {% if contest.Contest_Rich_Description %}
+
+                {{ contest.Contest_Rich_Description|safe }}
+
+              {% elif contest.Contest_Description %}
+
+                <p>{{ contest.Contest_Description }}</p>
+
+              {% else %}
+
+                <p class="fst-italic text-secondary">
+                  Sharpen your algorithms and data structures
+                  in this monthly coding round.
+                </p>
+
+              {% endif %}
+
+              {% if contest.registration_deadline %}
+
+                <p class="mb-0 mt-2 text-secondary tabular-nums">
+                  <i class="bi bi-hourglass-split me-1" aria-hidden="true"></i>
+                  Register by
+                  {{ contest.registration_deadline|date:"M d, Y h:i A" }}
+                </p>
+
+              {% endif %}
+
+            </div>
+
+            {% if contest.is_internal %}
+
+              <div class="mb-3">
+
+                {% if contest.participant_finished %}
+
+                  <div class="alert alert-success py-2 px-3 small mb-2">
+                    <i class="bi bi-check-circle-fill me-1" aria-hidden="true"></i>
+                    Contest Submitted
+                  </div>
+
+                {% elif contest.direct_entry_available %}
+
+                  <a
+                    class="btn btn-tce w-100 mb-2"
+                    href="{% url 'arena' contest.pk %}"
+                    data-contest-entry="{{ contest.pk }}"
+                  >
+                    <i class="bi bi-code-slash me-2" aria-hidden="true"></i>
+                    Enter Contest
+                    <i class="bi bi-arrow-right ms-2" aria-hidden="true"></i>
+                  </a>
+
+                {% elif contest.participant_registered %}
+
+                  {% if contest.entry_status == 'Upcoming' %}
+
+                    <div class="alert alert-info py-2 px-3 small mb-2">
+                      <i class="bi bi-clock me-1" aria-hidden="true"></i>
+                      Contest starts on
+                      {{ contest.effective_start|date:"M d, Y h:i A" }}.
+                    </div>
+
+                  {% elif contest.entry_live and not contest.allow_direct_entry %}
+
+                    <div class="alert alert-secondary py-2 px-3 small mb-2">
+                      Direct contest entry is currently disabled.
+                    </div>
+
+                  {% endif %}
+
+                {% elif contest.entry_live %}
+
+                  <div class="alert alert-warning py-2 px-3 small mb-2">
+                    Register for this contest to participate.
+                  </div>
+
+                {% endif %}
+
+                {% if user.is_authenticated %}
+
+                  <a
+                    class="btn btn-sm btn-outline-secondary"
+                    href="{% url 'arena_history' contest.pk %}"
+                  >
+                    <i class="bi bi-clock-history me-1" aria-hidden="true"></i>
+                    My submissions
+                  </a>
+
+                {% endif %}
+
+              </div>
+
+            {% endif %}
+
+            <div class="mt-auto pt-3 border-top d-flex justify-content-between align-items-center gap-2">
+
+              <small class="text-muted tabular-nums">
+                <i class="bi bi-clock me-1" aria-hidden="true"></i>
+                {{ contest.effective_start|time:"h:i A" }}
+              </small>
+
+              <div class="d-flex flex-wrap gap-1 justify-content-end">
+
+                {% if contest.Contest_State %}
+
+                  {% if not contest.is_internal and contest.Contest_Link %}
+
+                    <a
+                      href="{{ contest.Contest_Link }}"
+                      class="btn btn-sm btn-dark"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title="Open external contest link"
+                    >
+                      <i class="bi bi-box-arrow-up-right me-1" aria-hidden="true"></i>
+                      External Contest
+                    </a>
+
+                  {% endif %}
+
+                  {% if contest.participant_registered %}
+
+                    <span class="badge bg-success-subtle text-success border border-success-subtle align-self-center px-2 py-1">
+                      <i class="bi bi-check2 me-1" aria-hidden="true"></i>
+                      Registered
+                    </span>
+
+                  {% elif contest.is_registration_open %}
+
+                    <a
+                      href="{% url 'Contest_Registration' %}?contest={{ contest.id }}"
+                      class="btn btn-sm btn-tce"
+                    >
+                      Register
+                    </a>
+
+                  {% else %}
+
+                    <span class="badge bg-secondary align-self-center">
+                      Registration Closed
+                    </span>
+
+                  {% endif %}
+
+                {% else %}
+
+                  <span class="badge bg-secondary me-1">
+                    Closed
+                  </span>
+
+                  <a
+                    href="{% url 'certificate' %}"
+                    class="btn btn-sm btn-outline-tce"
+                  >
+                    Certificate
+                  </a>
+
+                {% endif %}
+
+              </div>
+
+            </div>
+
           </div>
+
         </div>
+
       </div>
-    </div>
+
     {% endfor %}
+
   {% else %}
+
     <div class="col-12">
+
       <div class="card card-modern p-5 text-center text-muted">
+
         <i class="bi bi-trophy fs-1 text-secondary opacity-50 mb-3"></i>
-        <h4 class="text-dark">No Contests Scheduled Currently</h4>
-        <p class="small mb-3">Monthly contest rounds will be announced shortly. Join the forum for practice problems!</p>
+
+        <h4 class="text-dark">
+          No Contests Scheduled Currently
+        </h4>
+
+        <p class="small mb-3">
+          Monthly contest rounds will be announced shortly.
+          Join the forum for practice problems!
+        </p>
+
         <div>
-          <a href="/forum/" class="btn btn-outline-tce btn-sm">Visit Discussion Forum</a>
+          <a href="/forum/" class="btn btn-outline-tce btn-sm">
+            Visit Discussion Forum
+          </a>
         </div>
+
       </div>
+
     </div>
+
   {% endif %}
+
 </div>
+
 {% endblock %}
