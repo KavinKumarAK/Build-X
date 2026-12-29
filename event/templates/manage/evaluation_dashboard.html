@@ -1,0 +1,404 @@
+{% extends "registration/base.html" %}
+
+{% block content %}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+
+  <div>
+
+    <a href="{% url 'dashboard' %}"
+       class="small text-decoration-none">
+
+      <i class="bi bi-arrow-left"></i>
+      Back to Dashboard
+
+    </a>
+
+    <h2 class="mt-2 mb-1">
+      Submission Evaluation
+    </h2>
+
+    <p class="text-muted mb-0">
+      Monitor submission verdicts and evaluation jobs.
+    </p>
+
+  </div>
+
+  <a href="{{ request.get_full_path }}"
+     class="btn btn-outline-dark">
+
+    <i class="bi bi-arrow-clockwise me-1"></i>
+    Refresh
+
+  </a>
+
+</div>
+
+<div class="row g-3 mb-4">
+
+  <div class="col-6 col-lg-3">
+    <div class="stat-card">
+      <div>
+        <div class="stat-value">
+          {{ metrics.submissions.total }}
+        </div>
+        <div class="stat-label">
+          Total Submissions
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-6 col-lg-3">
+    <div class="stat-card">
+      <div>
+        <div class="stat-value text-warning">
+          {{ metrics.queue.queued }}
+        </div>
+        <div class="stat-label">
+          Queued Jobs
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-6 col-lg-3">
+    <div class="stat-card">
+      <div>
+        <div class="stat-value text-primary">
+          {{ metrics.queue.running }}
+        </div>
+        <div class="stat-label">
+          Running Jobs
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-6 col-lg-3">
+    <div class="stat-card">
+      <div>
+        <div class="stat-value text-danger">
+          {{ metrics.queue.failed }}
+        </div>
+        <div class="stat-label">
+          Failed Jobs
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<div class="card card-modern mb-4">
+
+  <div class="card-body">
+
+    {% if metrics.queue.enabled %}
+
+      <span class="badge bg-success">
+        Async enabled
+      </span>
+
+    {% else %}
+
+      <span class="badge bg-secondary">
+        Synchronous mode
+      </span>
+
+    {% endif %}
+
+    <span class="ms-2 small text-muted">
+
+      Queue occupancy:
+      {{ metrics.queue.outstanding }}
+      /
+      {{ metrics.queue.capacity }}
+
+    </span>
+
+    <form method="get"
+          class="row g-3 align-items-end mt-2">
+
+      <div class="col-md-4">
+
+        <label for="contest-filter"
+               class="form-label">
+
+          Contest
+
+        </label>
+
+        <select id="contest-filter"
+                name="contest"
+                class="form-select">
+
+          <option value="">
+            All internal contests
+          </option>
+
+          {% for contest in contests %}
+
+            <option value="{{ contest.pk }}"
+
+              {% if contest_filter == contest.pk|stringformat:"s" %}
+                selected
+              {% endif %}>
+
+              {{ contest.Contest_Name }}
+
+            </option>
+
+          {% endfor %}
+
+        </select>
+
+      </div>
+
+      <div class="col-md-3">
+
+        <label for="status-filter"
+               class="form-label">
+
+          Verdict
+
+        </label>
+
+        <select id="status-filter"
+                name="status"
+                class="form-select">
+
+          <option value="">
+            All verdicts
+          </option>
+
+          {% for code, label in status_choices %}
+
+            <option value="{{ code }}"
+
+              {% if status_filter == code %}
+                selected
+              {% endif %}>
+
+              {{ label }}
+
+            </option>
+
+          {% endfor %}
+
+        </select>
+
+      </div>
+
+      <div class="col-md-3">
+
+        <label for="submission-search"
+               class="form-label">
+
+          Search
+
+        </label>
+
+        <input id="submission-search"
+               name="q"
+               class="form-control"
+               value="{{ search }}"
+               maxlength="100"
+               placeholder="Participant or problem">
+
+      </div>
+
+      <div class="col-md-2">
+
+        <button type="submit"
+                class="btn btn-tce w-100">
+
+          Apply
+
+        </button>
+
+      </div>
+
+    </form>
+
+  </div>
+
+</div>
+
+<div class="card card-modern">
+
+  <div class="card-header d-flex justify-content-between align-items-center">
+
+    <h3 class="h5 mb-0">
+      Submissions
+    </h3>
+
+    <span class="text-muted small">
+      {{ page_obj.paginator.count }} results
+    </span>
+
+  </div>
+
+  <div class="table-responsive">
+
+    <table class="table table-hover align-middle mb-0">
+
+      <thead class="table-light">
+
+        <tr>
+
+          <th>ID</th>
+          <th>Participant</th>
+          <th>Contest / Problem</th>
+          <th>Language</th>
+          <th>Verdict</th>
+          <th>Score</th>
+          <th>Job State</th>
+          <th>Attempts</th>
+          <th>Submitted</th>
+
+        </tr>
+
+      </thead>
+
+      <tbody>
+
+        {% for item in rows %}
+
+        <tr>
+
+          <td>
+            #{{ item.id }}
+          </td>
+
+          <td>
+            {{ item.participant }}
+          </td>
+
+          <td>
+
+            <div class="fw-semibold">
+              {{ item.problem_title }}
+            </div>
+
+            <small class="text-muted">
+              {{ item.contest_name }}
+            </small>
+
+          </td>
+
+          <td>
+            {{ item.language }}
+          </td>
+
+          <td>
+
+            <span class="badge {% if item.status == 'ACCEPTED' %}bg-success{% elif item.status == 'PENDING' or item.status == 'RUNNING' %}bg-warning text-dark{% elif item.status == 'SYSTEM_ERROR' %}bg-danger{% else %}bg-secondary{% endif %}">
+
+              {{ item.status_label }}
+
+            </span>
+
+          </td>
+
+          <td>
+            {% if item.status == 'PENDING' or item.status == 'RUNNING' %}
+              Pending
+            {% else %}
+              {{ item.score }}/{{ item.max_score }}
+            {% endif %}
+          </td>
+
+          <td>
+
+            {{ item.job_state|default:"No queue job" }}
+
+            {% if item.retry_count %}
+
+              <div class="small text-muted">
+                Retries: {{ item.retry_count }}
+              </div>
+
+            {% endif %}
+
+          </td>
+
+          <td>
+            {{ item.attempt_count }}
+          </td>
+
+          <td>
+            {{ item.submitted_at|date:"M d, h:i A" }}
+          </td>
+
+        </tr>
+
+        {% empty %}
+
+        <tr>
+
+          <td colspan="9"
+              class="text-center text-muted py-5">
+
+            No submissions match the selected filters.
+
+          </td>
+
+        </tr>
+
+        {% endfor %}
+
+      </tbody>
+
+    </table>
+
+  </div>
+
+  {% if page_obj.paginator.num_pages > 1 %}
+
+  <div class="card-footer d-flex justify-content-between align-items-center">
+
+    <div>
+
+      {% if page_obj.has_previous %}
+
+      <a class="btn btn-sm btn-outline-secondary"
+         href="?{{ querystring }}&amp;page={{ page_obj.previous_page_number }}">
+
+        Previous
+
+      </a>
+
+      {% endif %}
+
+    </div>
+
+    <span class="small text-muted">
+
+      Page {{ page_obj.number }}
+      of {{ page_obj.paginator.num_pages }}
+
+    </span>
+
+    <div>
+
+      {% if page_obj.has_next %}
+
+      <a class="btn btn-sm btn-outline-secondary"
+         href="?{{ querystring }}&amp;page={{ page_obj.next_page_number }}">
+
+        Next
+
+      </a>
+
+      {% endif %}
+
+    </div>
+
+  </div>
+
+  {% endif %}
+
+</div>
+
+{% endblock %}

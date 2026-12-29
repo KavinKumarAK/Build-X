@@ -8,6 +8,7 @@ import io
 import csv
 from datetime import datetime
 from io import BytesIO
+from django.views.decorators.cache import never_cache
 
 from django.shortcuts import render, redirect, get_object_or_404
 from django.http import HttpResponse, HttpResponseRedirect, Http404
@@ -76,33 +77,48 @@ def user_sign_out(request):
     messages.info(request, 'You have been signed out successfully.')
     return redirect('home')
 
-
 @login_required
+@never_cache
 def student_dashboard(request):
-    """Personalized student dashboard."""
-    username = request.user.username
-    user_email = request.user.email.lower()
+    """Personalized student and coordinator dashboard."""
 
-    # Match registrations by user FK, or email, or Reg_No in username
+    from event.dashboard import (
+        staff_dashboard_context,
+        student_coding_context,
+    )
+
     user_registrations = Registration.objects.filter(
         models_q_filter(request.user)
     ).order_by('-id')
 
-    # Contests and Events
-    upcoming_contests = Contest.objects.filter(Contest_State=True).order_by('Contest_Date')
-    upcoming_events = Event.objects.filter(Event_State=True).order_by('Event_Date')
+    upcoming_contests = Contest.objects.filter(
+        Contest_State=True
+    ).order_by('Contest_Date')
 
-    # Registered event names and contest IDs for quick status badge
-    registered_event_names = set(user_registrations.values_list('Event_Name', flat=True))
-    registered_contest_ids = set(
-        user_registrations.exclude(contest__isnull=True).values_list('contest_id', flat=True)
+    upcoming_events = Event.objects.filter(
+        Event_State=True
+    ).order_by('Event_Date')
+
+    registered_event_names = set(
+        user_registrations.values_list(
+            'Event_Name', flat=True
+        )
     )
 
-    # Eligible certificates (Attendance is True)
-    eligible_certs = user_registrations.filter(Attendance=True)
+    registered_contest_ids = set(
+        user_registrations.exclude(
+            contest__isnull=True
+        ).values_list('contest_id', flat=True)
+    )
 
-    # Need feedback (Attendance True, but feedback is blank)
-    pending_feedback = eligible_certs.filter(Feedback__isnull=True) | eligible_certs.filter(Feedback__exact='')
+    eligible_certs = user_registrations.filter(
+        Attendance=True
+    )
+
+    pending_feedback = (
+        eligible_certs.filter(Feedback__isnull=True)
+        | eligible_certs.filter(Feedback__exact='')
+    )
 
     context = {
         'title': 'Student Dashboard',
@@ -114,25 +130,59 @@ def student_dashboard(request):
         'eligible_certs': eligible_certs,
         'pending_feedback': pending_feedback,
     }
+
     if request.user.is_staff:
         context.update({
             'managed_contests_count': Contest.objects.count(),
-            'active_contests_count': Contest.objects.filter(Contest_State=True).count(),
-            'total_contest_registrations': Registration.objects.filter(contest__isnull=False).count(),
+
+            'active_contests_count': Contest.objects.filter(
+                Contest_State=True
+            ).count(),
+
+            'total_contest_registrations': Registration.objects.filter(
+                contest__isnull=False
+            ).count(),
+
             'managed_events_count': Event.objects.count(),
-            'active_events_count': Event.objects.filter(Event_State=True).count(),
-            'total_event_registrations': Registration.objects.filter(event__isnull=False).count(),
+
+            'active_events_count': Event.objects.filter(
+                Event_State=True
+            ).count(),
+
+            'total_event_registrations': Registration.objects.filter(
+                event__isnull=False
+            ).count(),
+
+            'coding_staff': staff_dashboard_context(),
         })
-    return render(request, 'registration/dashboard.html', context)
+
+    else:
+        context['coding_student'] = student_coding_context(
+            request.user
+        )
+
+    return render(
+        request,
+        'registration/dashboard.html',
+        context
+    )
 
 
 def models_q_filter(user):
     from django.db.models import Q
+
     reg_no = extract_reg_no(user.username)
-    q = Q(Email_id__iexact=user.email)
+    email = (user.email or '').strip()
+
+    query = Q(pk__in=[])
+
+    if email:
+        query |= Q(Email_id__iexact=email)
+
     if reg_no:
-        q |= Q(Reg_No__iexact=reg_no)
-    return q
+        query |= Q(Reg_No__iexact=reg_no)
+
+    return query
 
 
 def extract_reg_no(username):

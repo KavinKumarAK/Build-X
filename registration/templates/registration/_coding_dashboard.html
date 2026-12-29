@@ -1,0 +1,598 @@
+{% if user.is_staff and coding_staff %}
+
+<div class="col-12" id="coding-management-dashboard">
+
+  <div class="card card-modern">
+
+    <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+
+      <h3 class="h5 mb-0">
+        <i class="bi bi-code-slash text-danger me-2"></i>
+        Coding Contest Management
+      </h3>
+
+      <div class="d-flex flex-wrap gap-2">
+
+        <a href="{% url 'manage_contests' %}"
+           class="btn btn-sm btn-dark">
+          Manage Contests
+        </a>
+
+        <a href="{% url 'boards' %}"
+           class="btn btn-sm btn-outline-tce">
+          <i class="bi bi-trophy me-1"></i>
+          Overall Leaderboard
+        </a>
+
+        <a href="{% url 'evaluation_dashboard' %}"
+           class="btn btn-sm btn-tce">
+          Evaluation Monitor
+        </a>
+
+      </div>
+
+    </div>
+
+    <div class="card-body">
+
+      <div class="row g-3 mb-4">
+
+        <div class="col-6 col-lg-3">
+          <div class="stat-card h-100">
+            <div class="stat-icon">
+              <i class="bi bi-trophy"></i>
+            </div>
+            <div>
+              <div class="stat-value">
+                {{ coding_staff.overview.contests }}
+              </div>
+              <div class="stat-label">
+                Internal Contests
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="col-6 col-lg-3">
+          <div class="stat-card h-100">
+            <div class="stat-icon">
+              <i class="bi bi-lightning-charge"></i>
+            </div>
+            <div>
+              <div class="stat-value">
+                {{ coding_staff.overview.live_contests }}
+              </div>
+              <div class="stat-label">
+                Live Contests
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="col-6 col-lg-3">
+          <div class="stat-card h-100">
+            <div class="stat-icon">
+              <i class="bi bi-code-slash"></i>
+            </div>
+            <div>
+              <div class="stat-value">
+                {{ coding_staff.overview.problems }}
+              </div>
+              <div class="stat-label">
+                Coding Problems
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="col-6 col-lg-3">
+          <div class="stat-card h-100">
+            <div class="stat-icon">
+              <i class="bi bi-list-check"></i>
+            </div>
+            <div>
+              <div class="stat-value">
+                {{ coding_staff.overview.test_cases }}
+              </div>
+              <div class="stat-label">
+                Test Cases
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      <div class="row g-3 mb-4">
+
+        <div class="col-lg-6">
+
+          <div class="border rounded p-3 h-100">
+
+            <h4 class="h6 mb-3">
+              Submission Evaluation
+            </h4>
+
+            <div class="row g-3">
+
+              <div class="col-6">
+                <div class="fs-4 fw-bold">
+                  {{ coding_staff.submissions.total }}
+                </div>
+                <small class="text-muted">
+                  Total submissions
+                </small>
+              </div>
+
+              <div class="col-6">
+                <div class="fs-4 fw-bold text-success">
+                  {{ coding_staff.submissions.accepted }}
+                </div>
+                <small class="text-muted">
+                  Accepted submissions
+                </small>
+              </div>
+
+              <div class="col-6">
+                <div class="fs-4 fw-bold">
+                  {{ coding_staff.submissions.evaluated }}
+                </div>
+                <small class="text-muted">
+                  Evaluated submissions
+                </small>
+              </div>
+
+              <div class="col-6">
+                <div class="fs-4 fw-bold text-danger">
+                  {{ coding_staff.submissions.system_errors }}
+                </div>
+                <small class="text-muted">
+                  System errors
+                </small>
+              </div>
+
+            </div>
+
+          </div>
+
+        </div>
+
+        <div class="col-lg-6">
+
+          <div class="border rounded p-3 h-100">
+
+            <div class="d-flex justify-content-between align-items-center mb-3">
+
+              <h4 class="h6 mb-0">
+                Evaluation Queue
+              </h4>
+
+              {% if coding_staff.queue.enabled %}
+                <span class="badge bg-success">
+                  Async enabled
+                </span>
+              {% else %}
+                <span class="badge bg-secondary">
+                  Sync mode
+                </span>
+              {% endif %}
+
+            </div>
+
+            <div class="row g-3">
+
+              <div class="col-4">
+                <div class="fs-4 fw-bold text-warning">
+                  {{ coding_staff.queue.queued }}
+                </div>
+                <small class="text-muted">
+                  Queued
+                </small>
+              </div>
+
+              <div class="col-4">
+                <div class="fs-4 fw-bold text-primary">
+                  {{ coding_staff.queue.running }}
+                </div>
+                <small class="text-muted">
+                  Running
+                </small>
+              </div>
+
+              <div class="col-4">
+                <div class="fs-4 fw-bold text-danger">
+                  {{ coding_staff.queue.failed }}
+                </div>
+                <small class="text-muted">
+                  Failed
+                </small>
+              </div>
+
+            </div>
+
+            <div class="small text-muted mt-3">
+              Outstanding jobs:
+              {{ coding_staff.queue.outstanding }}
+              /
+              {{ coding_staff.queue.capacity }}
+            </div>
+
+            <small class="text-muted">
+              Queue statistics at page load.
+            </small>
+
+          </div>
+
+        </div>
+
+      </div>
+
+      <h4 class="h6 mb-3">
+        Recent Internal Contests
+      </h4>
+
+      <div class="table-responsive mb-4">
+
+        <table class="table table-hover align-middle">
+
+          <thead class="table-light">
+            <tr>
+              <th>Contest</th>
+              <th>Status</th>
+              <th>Problems</th>
+              <th>Test cases</th>
+              <th>Submissions</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+
+          <tbody>
+
+            {% for row in coding_staff.contest_rows %}
+
+            <tr>
+
+              <td class="fw-semibold">
+                {{ row.contest.Contest_Name }}
+              </td>
+
+              <td>
+                {{ row.contest.status_label }}
+              </td>
+
+              <td>
+                {{ row.problem_count }}
+              </td>
+
+              <td>
+                {{ row.testcase_count }}
+              </td>
+
+              <td>
+                {{ row.submission_count }}
+              </td>
+
+              <td>
+
+                <div class="d-flex flex-wrap gap-1">
+
+                  <a href="{% url 'contest_edit' row.contest.pk %}"
+                     class="btn btn-sm btn-outline-secondary">
+                    Edit
+                  </a>
+
+                  <a href="{% url 'manage_contest_problems' row.contest.pk %}"
+                     class="btn btn-sm btn-outline-dark">
+                    Problems
+                  </a>
+
+                  <a href="{% url 'contest_participants' row.contest.pk %}"
+                     class="btn btn-sm btn-outline-dark">
+                    Participants
+                  </a>
+
+                  <a href="{% url 'evaluation_dashboard' %}?contest={{ row.contest.pk }}"
+                     class="btn btn-sm btn-outline-primary">
+                    Submissions
+                  </a>
+
+                  <a href="{% url 'boards' %}?contest={{ row.contest.pk }}"
+                     class="btn btn-sm btn-outline-tce">
+                    Leaderboard
+                  </a>
+
+                </div>
+
+              </td>
+
+            </tr>
+
+            {% empty %}
+
+            <tr>
+              <td colspan="6"
+                  class="text-center text-muted py-4">
+                No internal contests available.
+              </td>
+            </tr>
+
+            {% endfor %}
+
+          </tbody>
+
+        </table>
+
+      </div>
+
+      <h4 class="h6 mb-3">
+        Recent Coding Problems
+      </h4>
+
+      <div class="table-responsive">
+
+        <table class="table table-hover align-middle mb-0">
+
+          <thead class="table-light">
+
+            <tr>
+              <th>Problem</th>
+              <th>Contest</th>
+              <th>Test cases</th>
+              <th>Actions</th>
+            </tr>
+
+          </thead>
+
+          <tbody>
+
+            {% for problem in coding_staff.recent_problems %}
+
+            <tr>
+
+              <td>
+                {{ problem.title }}
+              </td>
+
+              <td>
+                {{ problem.contest_name }}
+              </td>
+
+              <td>
+                {{ problem.testcase_count }}
+              </td>
+
+              <td>
+
+                <div class="d-flex flex-wrap gap-2">
+
+                  <a href="{% url 'problem_edit' problem.contest_id problem.id %}"
+                     class="btn btn-sm btn-outline-secondary">
+                    Edit Problem
+                  </a>
+
+                  <a href="{% url 'manage_problem_test_cases' problem.contest_id problem.id %}"
+                     class="btn btn-sm btn-outline-tce">
+                    Test Cases
+                  </a>
+
+                  <a href="{% url 'problem_configure' problem.contest_id problem.id %}"
+                     class="btn btn-sm btn-outline-dark">
+                    Configure
+                  </a>
+
+                </div>
+
+              </td>
+
+            </tr>
+
+            {% empty %}
+
+            <tr>
+              <td colspan="4"
+                  class="text-center text-muted py-4">
+
+                No coding problems configured.
+
+              </td>
+            </tr>
+
+            {% endfor %}
+
+          </tbody>
+
+        </table>
+
+      </div>
+
+    </div>
+
+  </div>
+
+</div>
+
+{% elif coding_student %}
+
+<div class="col-12" id="my-coding-activity">
+
+  <div class="card card-modern">
+
+    <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+
+      <h3 class="h5 mb-0">
+
+        <i class="bi bi-code-slash text-danger me-2"></i>
+
+        My Coding Activity
+
+      </h3>
+
+      <a href="{% url 'contests' %}"
+         class="btn btn-sm btn-tce">
+
+        Browse Contests
+
+      </a>
+
+    </div>
+
+    <div class="card-body">
+
+      <div class="row g-3 mb-4">
+
+        <div class="col-6 col-md-3">
+          <div class="stat-card">
+            <div>
+              <div class="stat-value">
+                {{ coding_student.stats.total }}
+              </div>
+              <div class="stat-label">
+                Submissions
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="col-6 col-md-3">
+          <div class="stat-card">
+            <div>
+              <div class="stat-value text-success">
+                {{ coding_student.stats.accepted }}
+              </div>
+              <div class="stat-label">
+                Accepted
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="col-6 col-md-3">
+          <div class="stat-card">
+            <div>
+              <div class="stat-value">
+                {{ coding_student.stats.pending }}
+              </div>
+              <div class="stat-label">
+                Awaiting Evaluation
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="col-6 col-md-3">
+          <div class="stat-card">
+            <div>
+              <div class="stat-value">
+                {{ coding_student.stats.contests }}
+              </div>
+              <div class="stat-label">
+                Contests Attempted
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      <h4 class="h6 mb-3">
+        Recent Submissions
+      </h4>
+
+      <div class="table-responsive">
+
+        <table class="table table-hover align-middle mb-0">
+
+          <thead class="table-light">
+            <tr>
+              <th>Contest</th>
+              <th>Problem</th>
+              <th>Verdict</th>
+              <th>Score</th>
+              <th>Submitted</th>
+              <th></th>
+            </tr>
+          </thead>
+
+          <tbody>
+
+            {% for item in coding_student.recent %}
+
+            <tr>
+
+              <td>
+                {{ item.contest_name }}
+              </td>
+
+              <td>
+                {{ item.problem_title }}
+              </td>
+
+              <td>
+
+                <span class="badge {% if item.status == 'ACCEPTED' %}bg-success{% elif item.status == 'PENDING' or item.status == 'RUNNING' %}bg-warning text-dark{% else %}bg-secondary{% endif %}">
+
+                  {{ item.status_label }}
+
+                </span>
+
+              </td>
+
+              <td>
+
+                {% if item.status == 'PENDING' or item.status == 'RUNNING' %}
+
+                  <span class="text-muted">
+                    Pending
+                  </span>
+
+                {% else %}
+
+                  {{ item.score }}/{{ item.max_score }}
+
+                {% endif %}
+
+              </td>
+
+              <td>
+                {{ item.submitted_at|date:"M d, h:i A" }}
+              </td>
+
+              <td>
+
+                <a href="{% url 'arena_history' item.contest_id %}"
+                   class="btn btn-sm btn-outline-tce">
+
+                  My Submissions
+
+                </a>
+
+              </td>
+
+            </tr>
+
+            {% empty %}
+
+            <tr>
+              <td colspan="6"
+                  class="text-center text-muted py-4">
+
+                You have not submitted code yet.
+
+              </td>
+            </tr>
+
+            {% endfor %}
+
+          </tbody>
+
+        </table>
+
+      </div>
+
+    </div>
+
+  </div>
+
+</div>
+
+{% endif %}
