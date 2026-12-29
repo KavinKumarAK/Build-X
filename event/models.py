@@ -435,6 +435,7 @@ class Submission(models.Model):
         ('RUNTIME_ERROR', 'Runtime Error'),
         ('TIME_LIMIT_EXCEEDED', 'Time Limit Exceeded'),
         ('MEMORY_LIMIT_EXCEEDED', 'Memory Limit Exceeded'),
+        ('SYSTEM_ERROR', 'System Error'),
         ('DISQUALIFIED', 'Disqualified'),
     )
 
@@ -480,6 +481,139 @@ class Submission(models.Model):
         return self.score
 
 
+class SubmissionJob(models.Model):
+    """Persistent background evaluation job for a submission."""
+
+    STATE_CHOICES = (
+        ('QUEUED', 'Queued'),
+        ('RUNNING', 'Running'),
+        ('COMPLETED', 'Completed'),
+        ('FAILED', 'Failed'),
+        ('CANCELLED', 'Cancelled'),
+    )
+
+    ENGINE_CHOICES = (
+        ('local', 'Local Python'),
+        ('judge0', 'Judge0'),
+    )
+
+    submission = models.OneToOneField(
+        Submission,
+        on_delete=models.CASCADE,
+        related_name='evaluation_job'
+    )
+
+    engine = models.CharField(
+        max_length=20,
+        choices=ENGINE_CHOICES
+    )
+
+    state = models.CharField(
+        max_length=20,
+        choices=STATE_CHOICES,
+        default='QUEUED'
+    )
+
+    queued_at = models.DateTimeField(
+        default=timezone.now
+    )
+
+    claimed_at = models.DateTimeField(
+        null=True,
+        blank=True
+    )
+
+    lease_expires_at = models.DateTimeField(
+        null=True,
+        blank=True
+    )
+
+    claim_token = models.CharField(
+        max_length=64,
+        blank=True,
+        default=''
+    )
+
+    retry_count = models.PositiveIntegerField(
+        default=0
+    )
+
+    next_attempt_at = models.DateTimeField(
+        default=timezone.now
+    )
+
+    problem_revision = models.DateTimeField()
+
+    case_fingerprint = models.CharField(
+        max_length=64
+    )
+
+    last_error = models.TextField(
+        blank=True,
+        default=''
+    )
+
+    completed_at = models.DateTimeField(
+        null=True,
+        blank=True
+    )
+
+    class Meta:
+        ordering = ('queued_at', 'id')
+
+        indexes = [
+            models.Index(
+                fields=[
+                    'state',
+                    'next_attempt_at',
+                    'queued_at'
+                ],
+                name='job_queue_ready_idx'
+            ),
+            models.Index(
+                fields=[
+                    'state',
+                    'lease_expires_at'
+                ],
+                name='job_lease_expiry_idx'
+            ),
+        ]
+
+    def __str__(self):
+        return (
+            f"Job #{self.pk} - "
+            f"Submission #{self.submission_id} "
+            f"[{self.state}]"
+        )
+
+    class Meta:
+        ordering = ('queued_at', 'id')
+
+        indexes = [
+            models.Index(
+                fields=[
+                    'state',
+                    'next_attempt_at',
+                    'queued_at'
+                ],
+                name='job_queue_ready_idx'
+            ),
+
+            models.Index(
+                fields=[
+                    'state',
+                    'lease_expires_at'
+                ],
+                name='job_lease_expiry_idx'
+            ),
+        ]
+
+    def __str__(self):
+        return (
+            f"Job #{self.pk} - "
+            f"Submission #{self.submission_id} "
+            f"[{self.state}]"
+        )
 class TestCaseResult(models.Model):
     """Per-test-case verdict recorded by the Judge Server (Requirement 5)."""
 

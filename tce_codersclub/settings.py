@@ -223,3 +223,32 @@ JUDGE_LANGUAGES = {key: int(os.getenv('JUDGE_' + key.upper(), default))
 BUILD_X_PYTHON_ENGINE = os.getenv('BUILD_X_PYTHON_ENGINE', 'local').strip().lower()
 BUILD_X_TRUST_JUDGE = os.getenv('BUILD_X_TRUST_JUDGE', '0') == '1'
 BUILD_X_SLOTS = max(1, min(16, int(os.getenv('BUILD_X_SLOTS', '2'))))
+# Persistent submission queue configuration
+
+BUILD_X_ASYNC_SUBMISSIONS = (
+    os.getenv('BUILD_X_ASYNC_SUBMISSIONS', '0') == '1'
+)
+
+BUILD_X_QUEUE_LIMIT = max(
+    1,
+    int(os.getenv('BUILD_X_QUEUE_LIMIT', '200'))
+)
+
+BUILD_X_QUEUE_USER_LIMIT = max(
+    1,
+    int(os.getenv('BUILD_X_QUEUE_USER_LIMIT', '1'))
+)
+
+BUILD_X_QUEUE_MAX_ATTEMPTS = max(
+    1,
+    int(os.getenv('BUILD_X_QUEUE_MAX_ATTEMPTS', '3'))
+)
+
+BUILD_X_QUEUE_POLL_SECONDS = max(
+    0.5,
+    float(os.getenv('BUILD_X_QUEUE_POLL_SECONDS', '2'))
+)
+BUILD_X_QUEUE_LEASE_SECONDS = max(
+    1800,
+    int(os.getenv('BUILD_X_QUEUE_LEASE_SECONDS', '1800'))
+)

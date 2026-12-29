@@ -14,7 +14,9 @@ from django.views.decorators.http import require_POST, require_GET
 from . import grading, judge, services, wandbox
 from .languages import ACTIVE_CHOICES
 from .models import Contest, ContestCompletion, Problem, Submission
-
+from django.conf import settings
+from . import queue_service
+from .models import SubmissionJob
 
 def live(contest, now):
     return (contest.Contest_State and contest.effective_start <= now
@@ -74,12 +76,36 @@ def editor(request, cid):
     hidden_languages = [label for k, label in langs.items() if k not in available] if available else []
     if available:
         langs = available
-    best_by_problem = {}
-    for sub in Submission.objects.filter(contest=contest, user=request.user).exclude(status='DISQUALIFIED'):
-        prev = best_by_problem.get(sub.problem_id)
-        rank_key = (sub.status == 'ACCEPTED', sub.score, sub.submitted_at, sub.pk)
-        if prev is None or rank_key > (prev.status == 'ACCEPTED', prev.score, prev.submitted_at, prev.pk):
+        best_by_problem = {}
+
+    def submission_rank_key(sub):
+
+        return (
+            sub.status not in
+            services.EVALUATED_EXCLUDE_STATUSES,
+            sub.status == 'ACCEPTED',
+            sub.score,
+            sub.submitted_at,
+            sub.pk,
+        )
+
+    for sub in Submission.objects.filter(
+        contest=contest,
+        user=request.user,
+    ).exclude(status='DISQUALIFIED'):
+
+        prev = best_by_problem.get(
+            sub.problem_id
+        )
+
+        if (
+            prev is None
+            or submission_rank_key(sub)
+            > submission_rank_key(prev)
+        ):
+
             best_by_problem[sub.problem_id] = sub
+
     problem_statuses = [
         {
             'id': p.pk,
@@ -110,115 +136,804 @@ def error(message, status):
 
 
 def summary(sub):
-    return dict(id=sub.pk, status=sub.status, score=sub.score, max_score=sub.max_score,
-                language=sub.get_language_display(), submitted_at=sub.submitted_at,
-                execution_time_ms=sub.execution_time_ms, memory_used_kb=sub.memory_used_kb,
-                passed=sub.test_results.filter(verdict='ACCEPTED').count(),
-                total=sub.test_results.count())
+
+    pending = sub.status in (
+        'PENDING',
+        'RUNNING',
+    )
+
+    return dict(
+        id=sub.pk,
+        status=sub.status,
+        score=sub.score,
+        max_score=sub.max_score,
+        language=sub.get_language_display(),
+        submitted_at=sub.submitted_at,
+        execution_time_ms=sub.execution_time_ms,
+        memory_used_kb=sub.memory_used_kb,
+        passed=(
+            0 if pending else
+            sub.test_results.filter(
+                verdict='ACCEPTED'
+            ).count()
+        ),
+        total=(
+            0 if pending else
+            sub.test_results.count()
+        ),
+    )
 
 
-@require_POST
-def execute(request, pid, submit=False):
+class QueueAdmissionDenied(Exception):
+    pass
+
+
+def active_queue_jobs(user):
+
+    return SubmissionJob.objects.filter(
+        submission__user=user,
+        state__in=queue_service.ACTIVE_JOB_STATES,
+        submission__status__in=(
+            'PENDING',
+            'RUNNING',
+        ),
+    )
+
+
+def submission_status_payload(sub):
+
+    job = getattr(
+        sub,
+        'evaluation_job',
+        None,
+    )
+
+    terminal = sub.status not in (
+        'PENDING',
+        'RUNNING',
+    )
+
+    data = summary(sub)
+
+    data.update(
+        problem_id=sub.problem_id,
+        contest_id=sub.contest_id,
+        queued=job is not None,
+        terminal=terminal,
+        queue_state=job.state if job else None,
+        attempt_count=sub.attempt_count,
+        retry_count=job.retry_count if job else 0,
+        poll_url=reverse(
+            'arena_submission_status',
+            args=[sub.pk],
+        ),
+        samples=[],
+        compiler='',
+    )
+
+    if terminal and job is not None:
+
+        public_results = (
+            sub.test_results
+            .filter(test_case__is_public=True)
+            .select_related('test_case')
+            .order_by('test_case__order', 'id')
+        )
+
+        data['samples'] = [
+            {
+                'case': result.test_case.order,
+                'verdict': result.verdict,
+                'output': result.actual_output,
+                'error': result.error_output,
+            }
+            for result in public_results
+        ]
+
+        if sub.status == 'COMPILATION_ERROR':
+
+            public_error = any(
+                sample['verdict'] == 'COMPILATION_ERROR'
+                for sample in data['samples']
+            )
+
+            data['compiler'] = (
+                sub.compiler_output
+                if public_error
+                else 'Compilation failed.'
+            )
+
+    if sub.status == 'SYSTEM_ERROR':
+
+        data['message'] = (
+            'Evaluation failed because of a system error. '
+            'No score was recorded.'
+        )
+
+    return data
+
+
+def queued_response(submission, replay=False):
+
+    submission = (
+        Submission.objects
+        .select_related('evaluation_job')
+        .get(pk=submission.pk)
+    )
+
+    data = submission_status_payload(submission)
+
+    data['replay'] = replay
+
+    status_code = (
+        200
+        if replay and data['terminal']
+        else 202
+    )
+
+    response = JsonResponse(
+        data,
+        status=status_code,
+    )
+
+    if not data['terminal']:
+
+        response['Retry-After'] = '2'
+
+        response['Location'] = data['poll_url']
+
+    return response
+
+
+def replay_submission(previous, pid, lang, source):
+
+    if (
+        previous.problem_id,
+        previous.language,
+        previous.source_code,
+    ) != (
+        pid,
+        lang,
+        source,
+    ):
+
+        return error(
+            'This request ID belongs to a different '
+            'submission.',
+            409,
+        )
+
+    if getattr(previous, 'evaluation_job', None):
+
+        return queued_response(
+            previous,
+            replay=True,
+        )
+
+    return JsonResponse(
+        dict(
+            **summary(previous),
+            samples=[],
+            compiler='',
+            replay=True,
+        )
+    )
+
+
+@require_GET
+@never_cache
+def submission_status(request, sid):
+
     if not request.user.is_authenticated:
-        return error('Sign in to continue.', 401)
-    problem = Problem.objects.select_related('contest').filter(pk=pid, is_active=True).first()
-    now = timezone.now()
-    if problem and finished(request.user, problem.contest):
-        return error('You have already submitted and ended this contest.', 403)
-    if not problem or not eligible(request.user, problem.contest, now):
-        return error('Registration and a live internal contest are required.', 403)
-    try:
-        body = json.loads(request.body)
-        lang, source = body['language'], body['source_code']
-    except (ValueError, TypeError, KeyError):
-        return error('Expected language and source_code.', 400)
-    if not isinstance(lang, str) or lang not in languages(problem.contest):
-        return error('Language unavailable.', 400)
-    if not isinstance(source, str) or len(source) > 64000 or not source.strip() or '\x00' in source:
-        return error('Enter 1–64000 characters of code.', 400)
-    try:
-        source.encode('utf-8')
-    except UnicodeError:
-        return error('Source must be UTF-8.', 400)
-    key = request.headers.get('Idempotency-Key', '') if submit else ''
-    if key and not re.fullmatch(r'[A-Za-z0-9_-]{1,80}', key):
-        return error('Invalid request ID.', 400)
-    engine = grading.route(lang, problem, submit)
-    if engine == 'unavailable':
-        return error('No trusted judge configured for this language. Choose Python for local grading.', 503)
-    if engine == 'local' and not (40 <= problem.memory_limit_mb <= 1024 and 1 <= problem.time_limit_ms <= 30000):
-        return error('Local Python needs 40–1024 MB and a time limit up to 30 seconds.', 409)
-    try:
-        with grading.reserve(request.user.pk):
-            if key:
-                previous = Submission.objects.filter(user=request.user, job_id=key).first()
-                if previous:
-                    if (previous.problem_id, previous.language, previous.source_code) != (pid, lang, source):
-                        return error('This request ID belongs to a different submission.', 409)
-                    return JsonResponse(dict(**summary(previous), samples=[], compiler='', replay=True))
-            cases = grading.execution_cases(problem, submit)
-            preview_only = engine == 'preview' and any(not c['is_public'] for c in cases)
-            if preview_only:
-                cases = [case for case in cases if case['is_public']]
-            if not cases:
-                return error('No usable test cases for this action.', 409)
-            results, compiler = grading.evaluate(engine, problem, lang, source, cases)
-            statuses = {r['verdict'] for r in results}
-            status = next(s for s in ('COMPILATION_ERROR', 'MEMORY_LIMIT_EXCEEDED', 'TIME_LIMIT_EXCEEDED',
-                                      'RUNTIME_ERROR', 'WRONG_ANSWER', 'ACCEPTED') if s in statuses)
-            data = dict(status=status, compiler=compiler, samples=[
-                dict(case=c['case'], verdict=r['verdict'], output=r['actual_output'], error=r['error_output'])
-                for c, r in zip(cases, results, strict=True) if c['is_public']])
-            if preview_only:
-                data.update(preview=True, score=sum(r['marks_awarded'] for r in results),
-                            max_score=sum(c['marks'] for c in cases))
-            elif submit:
-                sub = grading.save_attempt(request.user, problem, lang, source, now, engine,
-                                           cases, results, status, compiler, key)
-                data.update(summary(sub))
-            return JsonResponse(data, status=201 if submit and not preview_only else 200)
-    except grading.Timeout:
-        return error('An evaluation is running or the judge is busy. Please retry shortly.', 429)
-    except (grading.ChangedCases, Problem.DoesNotExist, Contest.DoesNotExist, OSError, ValueError):
-        return error('Test data is unavailable or changed. Refresh or contact the organizer.', 409)
-    except wandbox.SampleError as exc:
-        return error(str(exc), 503)
-    except judge.JudgeUnavailable:
-        return error('Judge unavailable. No score recorded. Please retry.', 503)
-    except OperationalError:
-        return error('Storage is busy. Check your attempts before retrying.', 503)
 
+        return error(
+            'Sign in to continue.',
+            401,
+        )
+
+    submission = (
+        Submission.objects
+        .select_related('evaluation_job')
+        .filter(
+            pk=sid,
+            user=request.user,
+        )
+        .first()
+    )
+
+    if submission is None:
+
+        return error(
+            'Submission unavailable.',
+            404,
+        )
+
+    return JsonResponse(
+        submission_status_payload(submission)
+    )
+
+@require_GET
+@never_cache
+def active_submission(request):
+
+    if not request.user.is_authenticated:
+
+        return error(
+            'Sign in to continue.',
+            401,
+        )
+
+    submission = (
+        Submission.objects
+        .select_related('evaluation_job')
+        .filter(
+            user=request.user,
+            status__in=(
+                'PENDING',
+                'RUNNING',
+            ),
+            evaluation_job__state__in=(
+                queue_service.ACTIVE_JOB_STATES
+            ),
+        )
+        .order_by('submitted_at', 'id')
+        .first()
+    )
+
+    return JsonResponse({
+        'submission': (
+            submission_status_payload(submission)
+            if submission is not None
+            else None
+        ),
+    })
+@require_POST
+@never_cache
+def execute(request, pid, submit=False):
+
+    if not request.user.is_authenticated:
+
+        return error(
+            'Sign in to continue.',
+            401,
+        )
+
+    problem = (
+        Problem.objects
+        .select_related('contest')
+        .filter(
+            pk=pid,
+            is_active=True,
+        )
+        .first()
+    )
+
+    now = timezone.now()
+
+    if problem and finished(
+        request.user,
+        problem.contest,
+    ):
+
+        return error(
+            'You have already submitted and ended '
+            'this contest.',
+            403,
+        )
+
+    if not problem or not eligible(
+        request.user,
+        problem.contest,
+        now,
+    ):
+
+        return error(
+            'Registration and a live internal contest '
+            'are required.',
+            403,
+        )
+
+    try:
+
+        body = json.loads(request.body)
+
+        lang = body['language']
+        source = body['source_code']
+
+    except (ValueError, TypeError, KeyError):
+
+        return error(
+            'Expected language and source_code.',
+            400,
+        )
+
+    if (
+        not isinstance(lang, str)
+        or lang not in languages(problem.contest)
+    ):
+
+        return error(
+            'Language unavailable.',
+            400,
+        )
+
+    if (
+        not isinstance(source, str)
+        or len(source) > 64000
+        or not source.strip()
+        or '\x00' in source
+    ):
+
+        return error(
+            'Enter 1–64000 characters of code.',
+            400,
+        )
+
+    try:
+
+        source.encode('utf-8')
+
+    except UnicodeError:
+
+        return error(
+            'Source must be UTF-8.',
+            400,
+        )
+
+    key = (
+        request.headers.get('Idempotency-Key', '')
+        if submit else ''
+    )
+
+    if key and not re.fullmatch(
+        r'[A-Za-z0-9_-]{1,80}',
+        key,
+    ):
+
+        return error(
+            'Invalid request ID.',
+            400,
+        )
+
+    try:
+
+        # Replay existing asynchronous submissions.
+
+        if (
+            submit
+            and settings.BUILD_X_ASYNC_SUBMISSIONS
+            and key
+        ):
+
+            previous = (
+                Submission.objects
+                .select_related('evaluation_job')
+                .filter(
+                    user=request.user,
+                    job_id=key,
+                )
+                .first()
+            )
+
+            if previous:
+
+                return replay_submission(
+                    previous,
+                    pid,
+                    lang,
+                    source,
+                )
+
+        engine = grading.route(
+            lang,
+            problem,
+            submit,
+        )
+
+        if engine == 'unavailable':
+
+            return error(
+                'No trusted judge configured for this '
+                'language. Choose Python for local grading.',
+                503,
+            )
+
+        if engine == 'local' and not (
+            40 <= problem.memory_limit_mb <= 1024
+            and 1 <= problem.time_limit_ms <= 30000
+        ):
+
+            return error(
+                'Local Python needs 40–1024 MB and '
+                'a time limit up to 30 seconds.',
+                409,
+            )
+
+        # Asynchronous submission path.
+
+        if (
+            submit
+            and settings.BUILD_X_ASYNC_SUBMISSIONS
+            and engine in ('local', 'judge0')
+        ):
+
+            cases = grading.execution_cases(
+                problem,
+                True,
+            )
+
+            if not cases:
+
+                return error(
+                    'No usable test cases for this action.',
+                    409,
+                )
+
+            def admission_check(contest, current):
+
+                if not eligible(
+                    request.user,
+                    contest,
+                    timezone.now(),
+                ):
+
+                    raise QueueAdmissionDenied
+
+                if lang not in languages(contest):
+
+                    raise QueueAdmissionDenied
+
+            submission, created = (
+                queue_service.enqueue_submission(
+                    user=request.user,
+                    problem=problem,
+                    language=lang,
+                    source=source,
+                    received=now,
+                    engine=engine,
+                    cases=cases,
+                    key=key,
+                    admission_check=admission_check,
+                )
+            )
+
+            return queued_response(
+                submission,
+                replay=not created,
+            )
+
+        # Existing synchronous execution path.
+
+        with grading.reserve(request.user.pk):
+
+            if key:
+
+                previous = (
+                    Submission.objects
+                    .select_related('evaluation_job')
+                    .filter(
+                        user=request.user,
+                        job_id=key,
+                    )
+                    .first()
+                )
+
+                if previous:
+
+                    return replay_submission(
+                        previous,
+                        pid,
+                        lang,
+                        source,
+                    )
+
+            if active_queue_jobs(
+                request.user
+            ).exists():
+
+                return error(
+                    'You already have an outstanding '
+                    'submission. Wait for evaluation.',
+                    429,
+                )
+
+            cases = grading.execution_cases(
+                problem,
+                submit,
+            )
+
+            preview_only = (
+                engine == 'preview'
+                and any(
+                    not case['is_public']
+                    for case in cases
+                )
+            )
+
+            if preview_only:
+
+                cases = [
+                    case for case in cases
+                    if case['is_public']
+                ]
+
+            if not cases:
+
+                return error(
+                    'No usable test cases for this action.',
+                    409,
+                )
+
+            results, compiler = grading.evaluate(
+                engine,
+                problem,
+                lang,
+                source,
+                cases,
+            )
+
+            status = grading.overall_verdict(
+                results
+            )
+
+            data = dict(
+                status=status,
+                compiler=compiler,
+                samples=[
+                    dict(
+                        case=case['case'],
+                        verdict=result['verdict'],
+                        output=result['actual_output'],
+                        error=result['error_output'],
+                    )
+                    for case, result in zip(
+                        cases,
+                        results,
+                        strict=True,
+                    )
+                    if case['is_public']
+                ],
+            )
+
+            if preview_only:
+
+                data.update(
+                    preview=True,
+                    score=sum(
+                        result['marks_awarded']
+                        for result in results
+                    ),
+                    max_score=sum(
+                        case['marks']
+                        for case in cases
+                    ),
+                )
+
+            elif submit:
+
+                submission = grading.save_attempt(
+                    request.user,
+                    problem,
+                    lang,
+                    source,
+                    now,
+                    engine,
+                    cases,
+                    results,
+                    status,
+                    compiler,
+                    key,
+                )
+
+                data.update(
+                    summary(submission)
+                )
+
+            return JsonResponse(
+                data,
+                status=(
+                    201
+                    if submit and not preview_only
+                    else 200
+                ),
+            )
+
+    except QueueAdmissionDenied:
+
+        return error(
+            'Contest eligibility or language rules changed.',
+            403,
+        )
+
+    except (
+        queue_service.QueueFull,
+        queue_service.UserQueueFull,
+    ) as exc:
+
+        response = error(str(exc), 429)
+
+        response['Retry-After'] = '2'
+
+        return response
+
+    except queue_service.IdempotencyConflict as exc:
+
+        return error(str(exc), 409)
+
+    except queue_service.QueueUnavailable as exc:
+
+        return error(str(exc), 503)
+
+    except grading.Timeout:
+
+        return error(
+            'An evaluation is running or the judge '
+            'is busy. Please retry shortly.',
+            429,
+        )
+
+    except (
+        grading.ChangedCases,
+        Problem.DoesNotExist,
+        Contest.DoesNotExist,
+        OSError,
+        ValueError,
+    ):
+
+        return error(
+            'Test data is unavailable or changed. '
+            'Refresh or contact the organizer.',
+            409,
+        )
+
+    except wandbox.SampleError as exc:
+
+        return error(str(exc), 503)
+
+    except judge.JudgeUnavailable:
+
+        return error(
+            'Judge unavailable. No score recorded. '
+            'Please retry.',
+            503,
+        )
+
+    except OperationalError:
+
+        return error(
+            'Storage is busy. Check your attempts '
+            'before retrying.',
+            503,
+        )
 
 @require_POST
 @never_cache
+@require_POST
+@never_cache
 def finish_contest(request, cid):
+
     if not request.user.is_authenticated:
-        return error('Sign in to continue.', 401)
-    contest = Contest.objects.filter(pk=cid, is_internal=True).first()
+
+        return error(
+            'Sign in to continue.',
+            401,
+        )
+
+    contest = Contest.objects.filter(
+        pk=cid,
+        is_internal=True,
+    ).first()
+
     if not contest:
-        return error('Contest not found.', 404)
+
+        return error(
+            'Contest not found.',
+            404,
+        )
+
     if finished(request.user, contest):
+
         return JsonResponse({
             'completed': True,
-            'redirect_url': reverse('arena', args=[contest.pk]) + '?submitted=1',
+            'redirect_url': (
+                reverse('arena', args=[contest.pk])
+                + '?submitted=1'
+            ),
         })
-    now = timezone.now()
-    if not (live(contest, now) and services._find_matching_registration(contest, request.user) is not None):
-        return error('Registration and a live internal contest are required.', 403)
+
     try:
-        with grading.lock('sqlite-writer', 15) if connection.vendor == 'sqlite' else ExitStack():
-            with transaction.atomic():
-                completion, _ = ContestCompletion.objects.get_or_create(contest=contest, user=request.user)
+
+        with ExitStack() as stack:
+
+            stack.enter_context(
+                grading.lock(
+                    f'user-{request.user.pk}'
+                )
+            )
+
+            if connection.vendor == 'sqlite':
+
+                stack.enter_context(
+                    grading.lock(
+                        'sqlite-writer',
+                        15,
+                    )
+                )
+
+            stack.enter_context(
+                transaction.atomic()
+            )
+
+            contest.refresh_from_db()
+
+            completion = (
+                ContestCompletion.objects
+                .filter(
+                    contest=contest,
+                    user=request.user,
+                )
+                .first()
+            )
+
+            if completion is None:
+
+                if not eligible(
+                    request.user,
+                    contest,
+                    timezone.now(),
+                ):
+
+                    return error(
+                        'Registration and a live internal '
+                        'contest are required.',
+                        403,
+                    )
+
+                if active_queue_jobs(
+                    request.user
+                ).filter(
+                    submission__contest=contest
+                ).exists():
+
+                    return error(
+                        'Wait for your outstanding '
+                        'submission to finish evaluating.',
+                        409,
+                    )
+
+                completion, _ = (
+                    ContestCompletion.objects
+                    .get_or_create(
+                        contest=contest,
+                        user=request.user,
+                    )
+                )
+
     except grading.Timeout:
-        return error('Storage is busy. Please retry shortly.', 429)
+
+        return error(
+            'Evaluation or storage is busy. '
+            'Please retry shortly.',
+            429,
+        )
+
     except OperationalError:
-        return error('Storage is busy. Please retry shortly.', 503)
+
+        return error(
+            'Storage is busy. Please retry shortly.',
+            503,
+        )
+
     return JsonResponse({
         'completed': True,
-        'completed_at': completion.completed_at.isoformat(),
-        'redirect_url': reverse('arena', args=[contest.pk]) + '?submitted=1',
+        'completed_at': (
+            completion.completed_at.isoformat()
+        ),
+        'redirect_url': (
+            reverse('arena', args=[contest.pk])
+            + '?submitted=1'
+        ),
     })
-
 
 @login_required
 @never_cache
@@ -415,4 +1130,14 @@ urlpatterns = [
     path('api/problems/<int:pid>/submissions/', execute, {'submit': True}, name='arena_submit'),
     path('api/leaderboard/', rankings, name='overall'),
     path('api/contests/<int:cid>/leaderboard/', rankings, name='standings'),
+    path(
+        'api/submissions/<int:sid>/status/',
+        submission_status,
+        name='arena_submission_status'
+    ),
+    path(
+        'api/submissions/active/',
+        active_submission,
+        name='arena_active_submission'
+    ),
 ]
