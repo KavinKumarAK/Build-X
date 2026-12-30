@@ -17,14 +17,14 @@
 
     <div class="card card-modern p-4 p-md-5 mb-4">
       <div class="text-center mb-4">
-        <div class="stat-icon mx-auto mb-2" style="background-color: #dbeafe; color: #1e40af;"><i class="bi bi-award"></i></div>
-        <h3 class="fw-bold mb-1">Download Participation Certificate</h3>
-        <p class="text-muted small">Enter your college registration number and select the completed contest to retrieve your verified PDF certificate.</p>
+        <div class="stat-icon mx-auto mb-2" style="background-color: #dbeafe; color: #1e40af;"><i class="bi bi-award" aria-hidden="true"></i></div>
+        <h3 class="fw-bold mb-1">Download Official Certificate</h3>
+        <p class="text-muted small">Enter your college registration number and choose the completed event or contest to retrieve your verified Participation or Winner Achievement certificate.</p>
       </div>
 
       <div class="alert alert-light border small text-muted mb-4">
-        <i class="bi bi-shield-check text-success me-1"></i>
-        <strong>Eligibility Requirement:</strong> Certificates are generated only for students whose contest attendance has been confirmed by the club coordinators.
+        <i class="bi bi-shield-check text-success me-1" aria-hidden="true"></i>
+        <strong>Eligibility Requirement:</strong> Ranked winners automatically receive their medal-sealed Achievement certificate; participants with verified attendance receive their Participation certificate.
       </div>
 
       <form method="POST">
@@ -33,7 +33,7 @@
           {{ form|crispy }}
         </fieldset>
         <div class="d-grid gap-2">
-          <button class="btn btn-tce btn-lg fw-bold" type="submit"><i class="bi bi-file-earmark-pdf me-2"></i>Generate & Download Certificate</button>
+          <button class="btn btn-tce btn-lg fw-bold" type="submit"><i class="bi bi-file-earmark-pdf me-2" aria-hidden="true"></i>Generate & Download Certificate</button>
         </div>
       </form>
     </div>

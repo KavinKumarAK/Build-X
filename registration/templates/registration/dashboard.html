@@ -141,25 +141,59 @@
             <tbody>
               {% for cert in eligible_certs %}
               <tr>
-                <td class="ps-4 fw-bold text-dark">
-                  {{ cert.Event_Name }}
+                <td class="ps-4">
+                  <div class="fw-bold text-dark">{{ cert.Event_Name }}</div>
+                  {% if cert.has_achievement %}
+                    {% if cert.achievement_rank == 1 %}
+                      <span class="badge mt-1" style="background-color: #fef3c7; color: #78350f; border: 1px solid #f59e0b;">
+                        <i class="bi bi-trophy-fill me-1" aria-hidden="true"></i>1st Place &mdash; Gold
+                      </span>
+                    {% elif cert.achievement_rank == 2 %}
+                      <span class="badge mt-1" style="background-color: #f1f5f9; color: #1e293b; border: 1px solid #94a3b8;">
+                        <i class="bi bi-award-fill me-1" aria-hidden="true"></i>2nd Place &mdash; Silver
+                      </span>
+                    {% else %}
+                      <span class="badge mt-1" style="background-color: #ffedd5; color: #7c2d12; border: 1px solid #ea580c;">
+                        <i class="bi bi-award-fill me-1" aria-hidden="true"></i>3rd Place &mdash; Bronze
+                      </span>
+                    {% endif %}
+                  {% endif %}
                 </td>
                 <td>
-                  <span class="badge bg-light text-dark font-monospace border">{{ cert.Certificate_No|default:"Pending ID" }}</span>
+                  {% if cert.has_achievement %}
+                    <span class="badge font-monospace tabular-nums" style="background-color: #fef3c7; color: #78350f; border: 1px solid #f59e0b;">
+                      {{ cert.achievement_certificate_no|default:"Achievement Ready" }}
+                    </span>
+                  {% else %}
+                    <span class="badge bg-light text-dark font-monospace tabular-nums border">{{ cert.Certificate_No|default:"Pending ID" }}</span>
+                  {% endif %}
                 </td>
-                <td>{{ cert.Reg_No }}</td>
+                <td class="font-monospace tabular-nums">{{ cert.Reg_No }}</td>
                 <td>
-                  <span class="badge badge-open"><i class="bi bi-check-circle me-1"></i>Verified & Ready</span>
+                  <span class="badge badge-open"><i class="bi bi-check-circle me-1" aria-hidden="true"></i>Verified & Ready</span>
                 </td>
                 <td class="text-end pe-4">
-                  <a href="{% url 'download_certificate_by_id' cert.id %}" class="btn btn-sm btn-tce me-1" title="Download Verified PDF">
-                    <i class="bi bi-file-earmark-pdf me-1"></i>Download PDF
-                  </a>
-                  {% if cert.Certificate_No %}
-                  <a href="{% url 'verify_certificate' cert.Certificate_No %}" class="btn btn-sm btn-outline-secondary" target="_blank" title="Public Verification Link">
-                    <i class="bi bi-shield-check"></i>
-                  </a>
-                  {% endif %}
+                  <div class="d-inline-flex flex-wrap justify-content-end gap-1">
+                    {% if cert.has_achievement %}
+                      <a href="{% url 'download_certificate_by_id' cert.id %}?type=achievement" class="btn btn-sm btn-warning fw-semibold text-dark" title="Download {{ cert.achievement_rank_label }} Achievement PDF">
+                        <i class="bi bi-trophy me-1" aria-hidden="true"></i>Achievement PDF
+                      </a>
+                      {% if cert.achievement_certificate_no %}
+                      <a href="{% url 'verify_certificate' cert.achievement_certificate_no %}" class="btn btn-sm btn-outline-secondary" target="_blank" aria-label="Verify Achievement Certificate {{ cert.achievement_certificate_no }}" title="Verify Achievement Certificate">
+                        <i class="bi bi-shield-check" aria-hidden="true"></i>
+                      </a>
+                      {% endif %}
+                    {% else %}
+                      <a href="{% url 'download_certificate_by_id' cert.id %}" class="btn btn-sm btn-tce" title="Download Participation PDF">
+                        <i class="bi bi-file-earmark-pdf me-1" aria-hidden="true"></i>Download PDF
+                      </a>
+                      {% if cert.Certificate_No %}
+                      <a href="{% url 'verify_certificate' cert.Certificate_No %}" class="btn btn-sm btn-outline-secondary" target="_blank" aria-label="Verify Participation Certificate {{ cert.Certificate_No }}" title="Public Verification Link">
+                        <i class="bi bi-shield-check" aria-hidden="true"></i>
+                      </a>
+                      {% endif %}
+                    {% endif %}
+                  </div>
                 </td>
               </tr>
               {% endfor %}

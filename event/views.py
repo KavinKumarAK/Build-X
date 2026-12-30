@@ -38,6 +38,7 @@ from event.services import (
     get_problem_deletion_impact,
     get_problem_sample_cases,
     import_problem_to_contest,
+    set_registration_achievement_rank,
     sync_contest_registrations,
     sync_event_registrations,
     update_problem_starter_codes,
@@ -122,6 +123,34 @@ def _toggle_registration_attendance(reg, fk_attr, parent_obj):
         reg.Certificate_No = generate_unique_cert_no(reg.Reg_No, reg.Event_Name)
     reg.save()
     return "Attended" if reg.Attendance else "Pending"
+
+
+def _update_registration_achievement_from_post(request, reg, fk_attr, parent_obj):
+    """Parse rank from POST ('', '1', '2', '3'), persist update, and flash status message."""
+    raw = request.POST.get('achievement_rank', '').strip()
+    if not raw:
+        rank = None
+    elif raw in ('1', '2', '3'):
+        rank = int(raw)
+    else:
+        messages.error(request, "Invalid achievement rank selected. Choose 1st, 2nd, 3rd Place, or None.")
+        return
+
+    changed_fields = []
+    if getattr(reg, f'{fk_attr}_id') is None:
+        setattr(reg, fk_attr, parent_obj)
+        changed_fields.append(fk_attr)
+    changed_fields.extend(set_registration_achievement_rank(reg, rank))
+    if changed_fields:
+        reg.save(update_fields=list(dict.fromkeys(changed_fields)))
+
+    if rank:
+        messages.success(
+            request,
+            f"Assigned {Registration.ACHIEVEMENT_RANK_LABELS[rank]} Achievement certificate to {reg.Name} ({reg.Reg_No}).",
+        )
+    else:
+        messages.info(request, f"Cleared Achievement winner rank for {reg.Name} ({reg.Reg_No}).")
 
 
 def _get_contest_and_problem(contest_id, problem_id):
@@ -402,6 +431,16 @@ def toggle_participant_attendance(request, pk, reg_id):
     return redirect('contest_participants', pk=contest.pk)
 
 
+@require_POST
+@coordinator_required
+def set_contest_participant_achievement(request, pk, reg_id):
+    """Assign or clear 1st/2nd/3rd Place winner Achievement rank for a contest participant."""
+    contest = get_object_or_404(Contest, pk=pk)
+    reg = get_object_or_404(_contest_registrations_queryset(contest), pk=reg_id)
+    _update_registration_achievement_from_post(request, reg, 'contest', contest)
+    return redirect('contest_participants', pk=contest.pk)
+
+
 @coordinator_required
 def export_contest_participants_csv(request, pk):
     """Export participant registrations for a single contest to sanitized CSV."""
@@ -577,6 +616,16 @@ def toggle_event_participant_attendance(request, pk, reg_id):
     reg = get_object_or_404(_event_registrations_queryset(event_obj), pk=reg_id)
     status_word = _toggle_registration_attendance(reg, 'event', event_obj)
     messages.success(request, f"Marked {reg.Name} ({reg.Reg_No}) as {status_word}.")
+    return redirect('event_participants', pk=event_obj.pk)
+
+
+@require_POST
+@coordinator_required
+def set_event_participant_achievement(request, pk, reg_id):
+    """Assign or clear 1st/2nd/3rd Place winner Achievement rank for an event participant."""
+    event_obj = get_object_or_404(Event, pk=pk)
+    reg = get_object_or_404(_event_registrations_queryset(event_obj), pk=reg_id)
+    _update_registration_achievement_from_post(request, reg, 'event', event_obj)
     return redirect('event_participants', pk=event_obj.pk)
 
 

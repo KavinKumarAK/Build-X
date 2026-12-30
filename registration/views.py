@@ -297,11 +297,14 @@ class ContestRegistration(CreateView):
         return super().form_valid(form)
 
 
-def generate_unique_cert_no(reg_no, event_name):
+def generate_unique_cert_no(reg_no, event_name, prefix='TCE-CC'):
     import hashlib
-    seed = f"{reg_no}:{event_name}:{datetime.now().year}"
+    if prefix == 'TCE-CC':
+        seed = f"{reg_no}:{event_name}:{datetime.now().year}"
+    else:
+        seed = f"{prefix}:{reg_no}:{event_name}:{datetime.now().year}"
     h = hashlib.sha256(seed.encode('utf-8')).hexdigest()[:6].upper()
-    return f"TCE-CC-{datetime.now().year}-{h}"
+    return f"{prefix}-{datetime.now().year}-{h}"
 
 
 def event_feedback(request):
@@ -348,13 +351,32 @@ def contest_feedback(request):
 
 # --- CERTIFICATE GENERATION & VERIFICATION ---
 
-def get_template_path(event_name=None):
+ACHIEVEMENT_MEDAL_FILES = {
+    1: 'medal_1st.png',
+    2: 'medal_2nd.png',
+    3: 'medal_3rd.png',
+}
+
+
+def get_template_path(event_name=None, cert_type='participation'):
     """Return the unified Algo Geeks Club certificate PDF template path."""
     base_media = os.path.join(settings.BASE_DIR, 'registration', 'static', 'media')
+    if cert_type == 'achievement':
+        achievement = os.path.join(base_media, 'achievement.pdf')
+        if os.path.exists(achievement):
+            return achievement
     participation = os.path.join(base_media, 'participation.pdf')
     if os.path.exists(participation):
         return participation
     return os.path.join(base_media, 'basedoc.pdf')
+
+
+def get_achievement_medal_path(rank):
+    """Return the PNG medal path corresponding to rank 1, 2, or 3."""
+    filename = ACHIEVEMENT_MEDAL_FILES.get(rank)
+    if not filename:
+        return None
+    return os.path.join(settings.BASE_DIR, 'registration', 'static', 'media', 'medals', filename)
 
 
 def _draw_fitted_centered_text(pdf_canvas, text, center_x, y, max_width, font_name, base_size, min_size=9.5):
@@ -375,7 +397,9 @@ def _resolve_certificate_date(reg_item):
     if contest:
         target_dt = getattr(contest, 'effective_start', None) or contest.Contest_Date
     if target_dt is None:
-        evt = Event.objects.filter(Event_Name=reg_item.Event_Name).first()
+        evt = getattr(reg_item, 'event', None) or Event.objects.filter(
+            Event_Name=reg_item.Event_Name
+        ).first()
         if evt and evt.Event_Date:
             target_dt = evt.Event_Date
     if target_dt is None:
@@ -410,12 +434,16 @@ def _resolve_certificate_name_font():
     return 'Times-BoldItalic', 32.0
 
 
-def generate_certificate_pdf(reg_item):
+def generate_certificate_pdf(reg_item, cert_type='participation'):
     """
-    Generate an authentic PDF participation certificate stamped on top
-    of the Algo Geeks Club landscape template with aligned typography.
+    Generate an authentic PDF Participation or Achievement certificate stamped
+    onto the Algo Geeks Club landscape template with aligned typography.
     """
-    template_file = get_template_path(reg_item.Event_Name)
+    is_achievement = cert_type == 'achievement'
+    if is_achievement and not getattr(reg_item, 'has_achievement', False):
+        raise ValueError("Achievement rank (1st, 2nd, or 3rd Place) is required to generate an Achievement certificate.")
+
+    template_file = get_template_path(reg_item.Event_Name, cert_type=cert_type)
     if not os.path.exists(template_file):
         raise FileNotFoundError(f"Certificate template not found: {template_file}")
 
@@ -435,19 +463,56 @@ def generate_certificate_pdf(reg_item):
         student_name = str(reg_item.Name or 'Participant')
         _draw_fitted_centered_text(p, student_name, 420.43, 311.0, 405.0, name_font, name_base_size, min_size=15.0)
 
-        # 2. Contest / Event Name in black aligned to "has participated in the" baseline (y=262.0)
-        p.setFillColor(HexColor(0x111111))
         event_title = str(reg_item.Event_Name or 'Coding Contest')
-        _draw_fitted_centered_text(p, event_title, 348.56, 262.0, 198.0, 'Times-Bold', 17.0, min_size=10.0)
-
-        # 3. Date in matching black aligned to "held on" baseline (y=262.0) over gold underline
-        p.setFillColor(HexColor(0x111111))
         event_date_str = _resolve_certificate_date(reg_item)
-        _draw_fitted_centered_text(p, event_date_str, 592.57, 262.0, 120.0, 'Times-Bold', 17.0, min_size=10.0)
+        reg_no = str(reg_item.Reg_No or '')
+
+        if is_achievement:
+            # 2a. Winner place ("1st Place" / "2nd Place" / "3rd Place") in deep club navy
+            p.setFillColor(HexColor(0x202A47))
+            _draw_fitted_centered_text(
+                p, reg_item.achievement_rank_label, 230.71, 262.0, 90.0, 'Times-Bold', 17.0, min_size=10.0
+            )
+
+            # 2b. Contest / Event Name in black
+            p.setFillColor(HexColor(0x111111))
+            _draw_fitted_centered_text(p, event_title, 440.96, 262.0, 198.0, 'Times-Bold', 17.0, min_size=10.0)
+
+            # 2c. Date in black
+            _draw_fitted_centered_text(p, event_date_str, 680.48, 262.0, 122.0, 'Times-Bold', 17.0, min_size=10.0)
+
+            # 2d. Rank-specific Gold (1st), Silver (2nd), or Bronze (3rd) medal stamp
+            medal_path = get_achievement_medal_path(reg_item.achievement_rank)
+            if not medal_path or not os.path.exists(medal_path):
+                raise FileNotFoundError(f"Achievement medal asset not found for rank {reg_item.achievement_rank}: {medal_path}")
+            from PIL import Image as PILImage
+            with PILImage.open(medal_path) as medal_img:
+                mw, mh = medal_img.size
+            medal_h = 98.0
+            medal_w = medal_h * (mw / mh) if mh else 88.0
+            p.drawImage(
+                medal_path,
+                420.15 - medal_w / 2.0,
+                65.0,
+                width=medal_w,
+                height=medal_h,
+                mask='auto',
+            )
+
+            cert_no = reg_item.achievement_certificate_no or generate_unique_cert_no(
+                reg_no, reg_item.Event_Name, prefix='TCE-ACH'
+            )
+        else:
+            # 2. Contest / Event Name in black aligned to "has participated in the" baseline (y=262.0)
+            p.setFillColor(HexColor(0x111111))
+            _draw_fitted_centered_text(p, event_title, 348.56, 262.0, 198.0, 'Times-Bold', 17.0, min_size=10.0)
+
+            # 3. Date in matching black aligned to "held on" baseline (y=262.0) over gold underline
+            _draw_fitted_centered_text(p, event_date_str, 592.57, 262.0, 120.0, 'Times-Bold', 17.0, min_size=10.0)
+
+            cert_no = reg_item.Certificate_No or generate_unique_cert_no(reg_no, reg_item.Event_Name)
 
         # 4. Certificate ID & Reg No aligned to "E-Certificate No :" (12pt baseline y=24.96)
-        reg_no = str(reg_item.Reg_No or '')
-        cert_no = reg_item.Certificate_No or generate_unique_cert_no(reg_no, reg_item.Event_Name)
         cert_label = f"{cert_no}  (Reg: {reg_no})" if reg_no else cert_no
         p.setFillColor(HexColor(0x202A47))
         p.setFont('Times-Bold', 12.0)
@@ -468,53 +533,97 @@ def generate_certificate_pdf(reg_item):
         return out_buffer.getvalue()
 
 
+def _ensure_certificate_record(reg_item, cert_type='participation'):
+    """Ensure Certificate_No / achievement_certificate_no and Certification history row exist."""
+    if cert_type == 'achievement':
+        if not reg_item.achievement_certificate_no:
+            reg_item.achievement_certificate_no = generate_unique_cert_no(
+                reg_item.Reg_No, reg_item.Event_Name, prefix='TCE-ACH'
+            )
+            reg_item.save(update_fields=['achievement_certificate_no'])
+        cert_no = reg_item.achievement_certificate_no
+        defaults = {
+            'Name': reg_item.Name,
+            'Reg_No': reg_item.Reg_No,
+            'Email_id': reg_item.Email_id,
+            'Event_Name': reg_item.Event_Name,
+            'Feedback': reg_item.Feedback,
+            'Suggestions': reg_item.Suggestions,
+            'certificate_type': 'achievement',
+            'achievement_rank': reg_item.achievement_rank,
+        }
+    else:
+        if not reg_item.Certificate_No:
+            reg_item.Certificate_No = generate_unique_cert_no(reg_item.Reg_No, reg_item.Event_Name)
+            reg_item.save(update_fields=['Certificate_No'])
+        cert_no = reg_item.Certificate_No
+        defaults = {
+            'Name': reg_item.Name,
+            'Reg_No': reg_item.Reg_No,
+            'Email_id': reg_item.Email_id,
+            'Event_Name': reg_item.Event_Name,
+            'Feedback': reg_item.Feedback,
+            'Suggestions': reg_item.Suggestions,
+            'certificate_type': 'participation',
+        }
+
+    Certification.objects.get_or_create(Certificate_No=cert_no, defaults=defaults)
+    return cert_no
+
+
+def _build_certificate_pdf_response(reg_item, cert_type='participation'):
+    """Create a downloadable HTTP PDF response for Participation or Achievement certificate."""
+    _ensure_certificate_record(reg_item, cert_type=cert_type)
+    pdf_bytes = generate_certificate_pdf(reg_item, cert_type=cert_type)
+    suffix = f"_{reg_item.achievement_rank_label.replace(' ', '_')}_Achievement" if cert_type == 'achievement' else ''
+    filename = f"{reg_item.Name}_{reg_item.Reg_No}_{reg_item.Event_Name}{suffix}.pdf".replace(" ", "_")
+    response = HttpResponse(pdf_bytes, content_type='application/pdf')
+    response['Content-Disposition'] = f'attachment; filename="{filename}"'
+    return response
+
+
 class CertificationCreateView(SuccessMessageMixin, CreateView):
-    """Search & download certificate by Reg_No and Event_Name."""
+    """Search & download Participation or Winner Achievement certificate by Reg_No and Event_Name."""
     model = Certification
     template_name = 'registration/Certification.html'
     fields = ['Reg_No', 'Event_Name']
     success_url = '/certificate/'
 
     def form_valid(self, form):
-        reg_no = form.instance.Reg_No.strip().upper()
-        event_name = form.instance.Event_Name
-        reg_item = Registration.objects.filter(Reg_No__iexact=reg_no, Event_Name=event_name).first()
+        reg_no = (form.instance.Reg_No or '').strip().upper()
+        event_name = (form.instance.Event_Name or '').strip()
+        requested_type = (self.request.POST.get('certificate_type') or '').strip().lower()
 
-        if reg_item and reg_item.Attendance:
-            if not reg_item.Certificate_No:
-                reg_item.Certificate_No = generate_unique_cert_no(reg_no, event_name)
-                reg_item.save()
+        qs = Registration.objects.filter(Reg_No__iexact=reg_no, Event_Name__iexact=event_name)
+        reg_item = qs.filter(Attendance=True).order_by('-achievement_rank', '-id').first() or qs.first()
 
-            # Record in Certification history
-            Certification.objects.get_or_create(
-                Certificate_No=reg_item.Certificate_No,
-                defaults={
-                    'Name': reg_item.Name,
-                    'Reg_No': reg_item.Reg_No,
-                    'Email_id': reg_item.Email_id,
-                    'Event_Name': reg_item.Event_Name,
-                    'Feedback': reg_item.Feedback,
-                    'Suggestions': reg_item.Suggestions,
-                }
+        if not reg_item or not reg_item.Attendance:
+            messages.warning(
+                self.request,
+                'Your certificate is not available or attendance has not been verified yet. Kindly contact the contest coordinator.',
             )
+            return redirect('certificate')
 
-            try:
-                pdf_bytes = generate_certificate_pdf(reg_item)
-                filename = f"{reg_item.Name}_{reg_item.Reg_No}_{reg_item.Event_Name}.pdf".replace(" ", "_")
-                response = HttpResponse(pdf_bytes, content_type='application/pdf')
-                response['Content-Disposition'] = f'attachment; filename="{filename}"'
-                return response
-            except Exception as e:
-                messages.error(self.request, f"Error generating certificate: {str(e)}")
-                return super().form_valid(form)
+        if requested_type == 'achievement' and not reg_item.has_achievement:
+            messages.warning(
+                self.request,
+                'No winner Achievement rank (1st, 2nd, or 3rd Place) is assigned for this registration yet.',
+            )
+            return redirect('certificate')
 
-        messages.warning(self.request, 'Your certificate is not available or attendance has not been verified yet. Kindly contact the contest coordinator.')
-        return super().form_valid(form)
+        # Winners automatically receive their Achievement certificate (not a Participation certificate)
+        cert_type = 'achievement' if reg_item.has_achievement else 'participation'
+
+        try:
+            return _build_certificate_pdf_response(reg_item, cert_type=cert_type)
+        except Exception as e:
+            messages.error(self.request, f"Error generating certificate: {str(e)}")
+            return redirect('certificate')
 
 
 @login_required
 def download_certificate_by_id(request, pk):
-    """Download certificate safely with authorization check."""
+    """Download Winner Achievement or Participation certificate safely with authorization check."""
     reg_item = get_object_or_404(Registration, pk=pk)
 
     # Authorization check
@@ -531,16 +640,16 @@ def download_certificate_by_id(request, pk):
         messages.warning(request, "Attendance has not been marked for this event yet.")
         return redirect('dashboard')
 
-    if not reg_item.Certificate_No:
-        reg_item.Certificate_No = generate_unique_cert_no(reg_item.Reg_No, reg_item.Event_Name)
-        reg_item.save()
+    requested_type = request.GET.get('type', '').strip().lower()
+    if requested_type == 'achievement' and not reg_item.has_achievement:
+        messages.warning(request, "An Achievement rank (1st, 2nd, or 3rd Place) has not been assigned for this entry.")
+        return redirect('dashboard')
+
+    # Winners receive Achievement certificates only (not duplicate Participation certificates)
+    cert_type = 'achievement' if reg_item.has_achievement else 'participation'
 
     try:
-        pdf_bytes = generate_certificate_pdf(reg_item)
-        filename = f"{reg_item.Name}_{reg_item.Reg_No}_{reg_item.Event_Name}.pdf".replace(" ", "_")
-        response = HttpResponse(pdf_bytes, content_type='application/pdf')
-        response['Content-Disposition'] = f'attachment; filename="{filename}"'
-        return response
+        return _build_certificate_pdf_response(reg_item, cert_type=cert_type)
     except Exception as e:
         messages.error(request, f"Could not generate certificate: {e}")
         return redirect('dashboard')
@@ -548,10 +657,14 @@ def download_certificate_by_id(request, pk):
 
 def verify_certificate(request, cert_no):
     """Public certificate verification page."""
-    cert = Certification.objects.filter(Certificate_No__iexact=cert_no.strip()).first()
-    reg = None
-    if not cert:
-        reg = Registration.objects.filter(Certificate_No__iexact=cert_no.strip(), Attendance=True).first()
+    from django.db.models import Q
+
+    lookup = cert_no.strip()
+    cert = Certification.objects.filter(Certificate_No__iexact=lookup).first()
+    reg = Registration.objects.filter(
+        Q(Certificate_No__iexact=lookup) | Q(achievement_certificate_no__iexact=lookup),
+        Attendance=True,
+    ).first()
 
     if not cert and not reg:
         return render(request, 'registration/verify_certificate.html', {
@@ -559,6 +672,17 @@ def verify_certificate(request, cert_no):
             'verified': False,
             'cert_no': cert_no,
         })
+
+    is_achievement = bool(
+        (reg and reg.achievement_certificate_no and reg.achievement_certificate_no.upper() == lookup.upper())
+        or (cert and cert.certificate_type == 'achievement')
+    )
+    rank_label = ''
+    if is_achievement:
+        if reg and reg.has_achievement:
+            rank_label = reg.achievement_rank_label
+        elif cert and cert.achievement_rank_label:
+            rank_label = cert.achievement_rank_label
 
     name = cert.Name if cert else reg.Name
     event_name = cert.Event_Name if cert else reg.Event_Name
@@ -571,11 +695,13 @@ def verify_certificate(request, cert_no):
     return render(request, 'registration/verify_certificate.html', {
         'title': 'Certificate Verified',
         'verified': True,
-        'cert_no': cert_no.upper(),
+        'cert_no': lookup.upper(),
         'recipient_name': name,
         'event_name': event_name,
         'department': department,
         'masked_reg': masked_reg,
+        'is_achievement': is_achievement,
+        'achievement_rank_label': rank_label,
     })
 
 

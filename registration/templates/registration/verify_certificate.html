@@ -37,7 +37,18 @@
         <div class="text-center mb-4 pb-3 border-bottom">
           <span class="text-muted small text-uppercase">Certificate Identifier</span>
           <h3 class="font-monospace text-dark mt-1">{{ cert_no }}</h3>
-          <span class="badge bg-success px-3 py-1"><i class="bi bi-shield-check me-1"></i>Valid & Authentic Record</span>
+          <div class="d-inline-flex flex-wrap justify-content-center gap-2 mt-1">
+            <span class="badge bg-success px-3 py-1"><i class="bi bi-shield-check me-1" aria-hidden="true"></i>Valid & Authentic Record</span>
+            {% if is_achievement %}
+            <span class="badge px-3 py-1" style="background-color: #fef3c7; color: #78350f; border: 1px solid #f59e0b;">
+              <i class="bi bi-trophy-fill me-1" aria-hidden="true"></i>{{ achievement_rank_label|default:"Winner" }} &mdash; Achievement Certificate
+            </span>
+            {% else %}
+            <span class="badge bg-light text-dark border px-3 py-1">
+              <i class="bi bi-award me-1" aria-hidden="true"></i>Participation Certificate
+            </span>
+            {% endif %}
+          </div>
         </div>
 
         <div class="row g-3">

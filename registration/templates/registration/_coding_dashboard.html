@@ -438,7 +438,7 @@
 
     <div class="card-body">
 
-      <div class="row g-3 mb-4">
+      <div class="row g-3">
 
         <div class="col-6 col-md-3">
           <div class="stat-card">
@@ -491,101 +491,6 @@
             </div>
           </div>
         </div>
-
-      </div>
-
-      <h4 class="h6 mb-3">
-        Recent Submissions
-      </h4>
-
-      <div class="table-responsive">
-
-        <table class="table table-hover align-middle mb-0">
-
-          <thead class="table-light">
-            <tr>
-              <th>Contest</th>
-              <th>Problem</th>
-              <th>Verdict</th>
-              <th>Score</th>
-              <th>Submitted</th>
-              <th></th>
-            </tr>
-          </thead>
-
-          <tbody>
-
-            {% for item in coding_student.recent %}
-
-            <tr>
-
-              <td>
-                {{ item.contest_name }}
-              </td>
-
-              <td>
-                {{ item.problem_title }}
-              </td>
-
-              <td>
-
-                <span class="badge {% if item.status == 'ACCEPTED' %}bg-success{% elif item.status == 'PENDING' or item.status == 'RUNNING' %}bg-warning text-dark{% else %}bg-secondary{% endif %}">
-
-                  {{ item.status_label }}
-
-                </span>
-
-              </td>
-
-              <td>
-
-                {% if item.status == 'PENDING' or item.status == 'RUNNING' %}
-
-                  <span class="text-muted">
-                    Pending
-                  </span>
-
-                {% else %}
-
-                  {{ item.score }}/{{ item.max_score }}
-
-                {% endif %}
-
-              </td>
-
-              <td>
-                {{ item.submitted_at|date:"M d, h:i A" }}
-              </td>
-
-              <td>
-
-                <a href="{% url 'arena_history' item.contest_id %}"
-                   class="btn btn-sm btn-outline-tce">
-
-                  My Submissions
-
-                </a>
-
-              </td>
-
-            </tr>
-
-            {% empty %}
-
-            <tr>
-              <td colspan="6"
-                  class="text-center text-muted py-4">
-
-                You have not submitted code yet.
-
-              </td>
-            </tr>
-
-            {% endfor %}
-
-          </tbody>
-
-        </table>
 
       </div>
 

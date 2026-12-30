@@ -106,6 +106,7 @@
               <th scope="col">Department</th>
               <th scope="col">Phone</th>
               <th scope="col">Certificate ID</th>
+              <th scope="col">Winner Award</th>
               <th scope="col" class="text-end pe-4">Attendance</th>
             </tr>
           </thead>
@@ -123,11 +124,25 @@
                 {% if reg.Phone_No %}<i class="bi bi-telephone me-1 text-muted" aria-hidden="true"></i>{{ reg.Phone_No }}{% else %}<span class="text-muted">—</span>{% endif %}
               </td>
               <td>
-                {% if reg.Certificate_No %}
+                {% if reg.has_achievement %}
+                  <span class="badge font-monospace tabular-nums" style="background-color: #fef3c7; color: #78350f; border: 1px solid #f59e0b;">{{ reg.achievement_certificate_no|default:"Achievement Ready" }}</span>
+                {% elif reg.Certificate_No %}
                   <span class="badge bg-light text-dark border font-monospace tabular-nums">{{ reg.Certificate_No }}</span>
                 {% else %}
                   <span class="text-muted small">Pending</span>
                 {% endif %}
+              </td>
+              <td>
+                <form method="post" action="{% url 'set_event_participant_achievement' event_obj.pk reg.pk %}" class="d-inline-flex align-items-center gap-1">
+                  {% csrf_token %}
+                  <select name="achievement_rank" aria-label="Winner rank for {{ reg.Name }}" class="form-select form-select-sm" style="width: auto; min-width: 112px;">
+                    <option value="">None</option>
+                    <option value="1" {% if reg.achievement_rank == 1 %}selected{% endif %}>1st Place</option>
+                    <option value="2" {% if reg.achievement_rank == 2 %}selected{% endif %}>2nd Place</option>
+                    <option value="3" {% if reg.achievement_rank == 3 %}selected{% endif %}>3rd Place</option>
+                  </select>
+                  <button type="submit" class="btn btn-sm btn-outline-primary">Save</button>
+                </form>
               </td>
               <td class="text-end pe-4">
                 <form method="post" action="{% url 'toggle_event_participant_attendance' event_obj.pk reg.pk %}" class="d-inline">

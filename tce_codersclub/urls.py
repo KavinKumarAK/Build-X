@@ -38,6 +38,11 @@ urlpatterns = [
         name='toggle_event_participant_attendance',
     ),
     path(
+        'manage/events/<int:pk>/participants/<int:reg_id>/achievement/',
+        event_views.set_event_participant_achievement,
+        name='set_event_participant_achievement',
+    ),
+    path(
         'manage/events/<int:pk>/participants/export/',
         event_views.export_event_participants_csv,
         name='export_event_participants_csv',
@@ -56,6 +61,11 @@ urlpatterns = [
         'manage/contests/<int:pk>/participants/<int:reg_id>/toggle-attendance/',
         event_views.toggle_participant_attendance,
         name='toggle_participant_attendance',
+    ),
+    path(
+        'manage/contests/<int:pk>/participants/<int:reg_id>/achievement/',
+        event_views.set_contest_participant_achievement,
+        name='set_contest_participant_achievement',
     ),
     path(
         'manage/contests/<int:pk>/participants/export/',

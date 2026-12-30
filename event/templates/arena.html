@@ -2,7 +2,7 @@
 {% load static %}
 {% block content %}
 <script>try{if(localStorage.getItem('arena:theme')==='dark'){document.documentElement.classList.add('arena-dark-root');document.body.classList.add('arena-dark');}}catch(e){}</script>
-<link rel="stylesheet" href="{% static 'arena/contest.css' %}?v=20261228b">
+<link rel="stylesheet" href="{% static 'arena/contest.css' %}?v=20261230a">
 {% if blocked or stale %}
 <div class="alert alert-warning">{% if blocked %}Register first and return when the contest is live.{% else %}The test files and saved cases differ. Ask the organizer to re-save the cases.{% endif %} <a href="{% url 'contests' %}">Back to contests</a></div>
 {% elif finished_contest %}
@@ -16,7 +16,12 @@
 </div>
 <section id="finished-contest-card" class="contest-pane arena-finished-card p-4 p-md-5 text-center mx-auto" style="max-width: 640px;">
   <div class="text-success mb-3" style="font-size: 2.75rem;"><i class="bi bi-check-circle-fill" aria-hidden="true"></i></div>
-  <h3 class="mb-2">{% if just_submitted %}Contest Submitted Successfully{% else %}Contest Already Submitted{% endif %}</h3>
+  <h3 class="mb-2">{% if auto_submitted_tab_limit %}Contest Auto-Submitted{% elif just_submitted %}Contest Submitted Successfully{% else %}Contest Already Submitted{% endif %}</h3>
+  {% if auto_submitted_tab_limit %}
+  <div class="alert alert-danger py-2 px-3 small mb-3" role="alert">
+    <strong>Tab Switch Limit Exceeded:</strong> Your contest was automatically submitted because more than 3 tab switches occurred.
+  </div>
+  {% endif %}
   <p class="text-secondary mb-4">Your session for <strong>{{ contest.Contest_Name }}</strong> ended on {{ finished_contest.completed_at|date:"d M Y, h:i A" }}. Editing and new code submissions are now closed for your account.</p>
   <div class="row g-3 mb-4 justify-content-center">
     <div class="col-6 col-sm-5">
@@ -116,7 +121,7 @@
           <span class="badge bg-danger fs-6" id="tab-warning-count-badge">Tab Switches: 0 / 3</span>
         </div>
         <div class="arena-tab-alert text-danger" id="tab-warning-message" role="alert">
-          Switching tabs or leaving this contest window is not permitted.
+          Switching tabs or leaving this contest window is not permitted during this contest. More than 3 tab switches will automatically submit your contest.
         </div>
       </div>
       <div class="modal-footer">
@@ -184,6 +189,6 @@
 <script src="{% static 'arena/vendor/codemirror.js' %}"></script>
 <script src="{% static 'arena/vendor/python.js' %}"></script>
 <script src="{% static 'arena/vendor/clike.js' %}"></script>
-<script src="{% static 'arena/editor.js' %}?v=20261228b"></script>
+<script src="{% static 'arena/editor.js' %}?v=20261230b"></script>
 {% endif %}
 {% endblock %}

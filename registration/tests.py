@@ -182,6 +182,38 @@ class CertificateGenerationAndVerificationTests(TestCase):
         self.assertIn('February Coding Contest', text)
         self.assertIn('TCE-CC-2026-PRIYA1', text)
         self.assertIn('20C150', text)
+        self.assertIn('Dr. Raja Lavanya', text)
+        self.assertIn('Faculty Coordinator', text)
+        self.assertIn('Dr. S. Mercy Shalinie', text)
+        self.assertIn('HoD, Dept. of CSE', text)
+
+    def test_generate_achievement_certificate_pdf_for_all_ranks(self):
+        """Verify Achievement PDF stamps Certificate of Achievement, rank, signatures, and medal image."""
+        for rank, expected_label in ((1, '1st Place'), (2, '2nd Place'), (3, '3rd Place')):
+            self.eligible_reg.achievement_rank = rank
+            self.eligible_reg.achievement_certificate_no = f'TCE-ACH-2026-RANK0{rank}'
+            self.eligible_reg.save()
+
+            pdf_bytes = generate_certificate_pdf(self.eligible_reg, cert_type='achievement')
+            self.assertTrue(pdf_bytes.startswith(b'%PDF-'))
+
+            reader = PdfReader(io.BytesIO(pdf_bytes))
+            self.assertEqual(len(reader.pages), 1)
+            page = reader.pages[0]
+            text = page.extract_text()
+            self.assertIn('Certificate of Achievement', text)
+            self.assertIn(expected_label, text)
+            self.assertIn('Priya Sundar', text)
+            self.assertIn('February Coding Contest', text)
+            self.assertIn(f'TCE-ACH-2026-RANK0{rank}', text)
+            self.assertIn('Dr. Raja Lavanya', text)
+            self.assertIn('Faculty Coordinator', text)
+            self.assertIn('Dr. S. Mercy Shalinie', text)
+            self.assertIn('HoD, Dept. of CSE', text)
+            self.assertTrue(len(page.images) >= 1)
+
+        with self.assertRaises(ValueError):
+            generate_certificate_pdf(self.ineligible_reg, cert_type='achievement')
 
     def test_ineligible_student_cannot_download_certificate(self):
         """Verify students without Attendance=True cannot obtain certificates and are redirected with warning."""
@@ -235,6 +267,72 @@ class CertificateGenerationAndVerificationTests(TestCase):
         # Should redirect to dashboard with unauthorized error message
         self.assertEqual(response.status_code, 302)
         self.assertEqual(response.url, reverse('dashboard'))
+
+    def test_achievement_certificate_lookup_dashboard_and_verification(self):
+        """Verify winners automatically receive Achievement certificates without duplicate Participation certs."""
+        self.eligible_reg.achievement_rank = 1
+        self.eligible_reg.achievement_certificate_no = 'TCE-ACH-2026-PRIYA1'
+        self.eligible_reg.save()
+
+        # Public lookup without certificate_type automatically serves winner's Achievement PDF
+        ach_res = self.client.post(reverse('certificate'), {
+            'Reg_No': '20C150',
+            'Event_Name': 'February Coding Contest',
+        })
+        self.assertEqual(ach_res.status_code, 200)
+        self.assertEqual(ach_res.get('Content-Type'), 'application/pdf')
+        ach_reader = PdfReader(io.BytesIO(ach_res.content))
+        ach_text = ach_reader.pages[0].extract_text()
+        self.assertIn('Certificate of Achievement', ach_text)
+        self.assertIn('1st Place', ach_text)
+
+        # Eligible regular participant without winner rank gets friendly warning on explicit Achievement request
+        non_winner = Registration.objects.create(
+            Name='Kavya',
+            Reg_No='20C152',
+            Email_id='kavya@student.tce.edu',
+            Event_Name='February Coding Contest',
+            Attendance=True,
+        )
+        warn_res = self.client.post(reverse('certificate'), {
+            'Reg_No': '20C152',
+            'Event_Name': 'February Coding Contest',
+            'certificate_type': 'achievement',
+        }, follow=True)
+        self.assertEqual(warn_res.status_code, 200)
+        self.assertContains(warn_res, 'No winner Achievement rank')
+
+        # Dashboard displays only the winner Achievement certificate (no duplicate Participation cert)
+        User.objects.create_user(
+            username='Priya_20C150',
+            email='priya@student.tce.edu',
+            password='Password123!',
+        )
+        self.client.login(username='Priya_20C150', password='Password123!')
+        dash_res = self.client.get(reverse('dashboard'))
+        self.assertContains(dash_res, 'Achievement PDF')
+        self.assertContains(dash_res, '1st Place')
+        self.assertContains(dash_res, 'TCE-ACH-2026-PRIYA1')
+        self.assertNotContains(dash_res, 'Participation PDF')
+        self.assertNotContains(dash_res, 'TCE-CC-2026-PRIYA1')
+
+        # Direct download without query param serves winner's Achievement PDF
+        dl_res = self.client.get(
+            reverse('download_certificate_by_id', args=[self.eligible_reg.id])
+        )
+        self.assertEqual(dl_res.status_code, 200)
+        self.assertEqual(dl_res.get('Content-Type'), 'application/pdf')
+        self.assertIn('Certificate of Achievement', PdfReader(io.BytesIO(dl_res.content)).pages[0].extract_text())
+
+        # Verify endpoint displays Achievement badge and rank
+        verify_res = self.client.get(reverse('verify_certificate', args=['TCE-ACH-2026-PRIYA1']))
+        self.assertEqual(verify_res.status_code, 200)
+        self.assertContains(verify_res, 'OFFICIAL CERTIFICATE VERIFIED')
+        self.assertContains(verify_res, '1st Place')
+        self.assertContains(verify_res, 'Achievement Certificate')
+
+        # Cleanup reference
+        non_winner.delete()
 
 
 class OrganizerCSVExportSecurityTests(TestCase):

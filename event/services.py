@@ -611,10 +611,39 @@ def recalculate_contest_leaderboard(contest, respect_freeze=False):
 
     return len(ranked_users)
 
+def set_registration_achievement_rank(reg, rank):
+    """Assign (1, 2, 3) or clear (None) a winner rank on a Registration and return changed fields."""
+    changed_fields = []
+    if rank in Registration.ACHIEVEMENT_RANK_LABELS:
+        if reg.achievement_rank != rank:
+            reg.achievement_rank = rank
+            changed_fields.append('achievement_rank')
+        if not reg.Attendance:
+            reg.Attendance = True
+            changed_fields.append('Attendance')
+        if not reg.Certificate_No:
+            reg.Certificate_No = generate_unique_cert_no(reg.Reg_No, reg.Event_Name)
+            changed_fields.append('Certificate_No')
+        if not reg.achievement_certificate_no:
+            reg.achievement_certificate_no = generate_unique_cert_no(
+                reg.Reg_No, reg.Event_Name, prefix='TCE-ACH'
+            )
+            changed_fields.append('achievement_certificate_no')
+    else:
+        if reg.achievement_rank is not None:
+            reg.achievement_rank = None
+            changed_fields.append('achievement_rank')
+        if reg.achievement_certificate_no:
+            reg.achievement_certificate_no = None
+            changed_fields.append('achievement_certificate_no')
+    return changed_fields
+
+
 @transaction.atomic
 def sync_leaderboard_to_registrations(contest):
     """
-    Propagate solved problem counts, attendance, and certificate IDs to Registration records.
+    Propagate solved problem counts, attendance, winner ranks, and certificate IDs
+    to Registration records.
     """
     updated = 0
     entries = LeaderboardEntry.objects.filter(contest=contest).select_related('user')
@@ -635,8 +664,10 @@ def sync_leaderboard_to_registrations(contest):
         if reg.Attendance and not reg.Certificate_No:
             reg.Certificate_No = generate_unique_cert_no(reg.Reg_No, reg.Event_Name)
             changed_fields.append('Certificate_No')
+        if entry.rank in (1, 2, 3) and entry.total_score > 0:
+            changed_fields.extend(set_registration_achievement_rank(reg, entry.rank))
         if changed_fields:
-            reg.save(update_fields=changed_fields)
+            reg.save(update_fields=list(dict.fromkeys(changed_fields)))
             updated += 1
     return updated
 

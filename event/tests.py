@@ -683,8 +683,12 @@ class ContestPlatformAdminTests(_IsolatedProblemsRootMixin, TestCase):
         self.assertTrue(reg1.Attendance)
         self.assertEqual(reg1.problem_solved, 2)
         self.assertTrue(bool(reg1.Certificate_No))
+        self.assertEqual(reg1.achievement_rank, 1)
+        self.assertTrue(bool(reg1.achievement_certificate_no))
         self.assertTrue(reg2.Attendance)
         self.assertEqual(reg2.problem_solved, 0)
+        self.assertEqual(reg2.achievement_rank, 2)
+        self.assertTrue(bool(reg2.achievement_certificate_no))
 
         # ContestAdmin bulk close/activate actions
         contest_changelist = reverse('admin:event_contest_changelist')
@@ -701,6 +705,63 @@ class ContestPlatformAdminTests(_IsolatedProblemsRootMixin, TestCase):
         })
         self.contest.refresh_from_db()
         self.assertTrue(self.contest.Contest_State)
+
+    def test_coordinator_assign_and_clear_achievement_rank_for_contest_and_event(self):
+        """Verify coordinators can award and clear 1st/2nd/3rd Place ranks on contests and events."""
+        reg = Registration.objects.create(
+            Name='Winner Student',
+            Reg_No='22C801',
+            Email_id='winner801@student.tce.edu',
+            Event_Name=self.contest.Contest_Name,
+            contest=self.contest,
+        )
+        # Non-staff user is blocked
+        self.client.login(username=self.student1.username, password='StudentPassword123!')
+        unauth = self.client.post(
+            reverse('set_contest_participant_achievement', args=[self.contest.pk, reg.pk]),
+            {'achievement_rank': '1'},
+        )
+        self.assertEqual(unauth.status_code, 302)
+        reg.refresh_from_db()
+        self.assertIsNone(reg.achievement_rank)
+
+        # Coordinator assigns 1st Place then clears
+        self.client.login(username='admin_coord', password='AdminPassword123!')
+        res = self.client.post(
+            reverse('set_contest_participant_achievement', args=[self.contest.pk, reg.pk]),
+            {'achievement_rank': '1'},
+        )
+        self.assertEqual(res.status_code, 302)
+        reg.refresh_from_db()
+        self.assertTrue(reg.Attendance)
+        self.assertEqual(reg.achievement_rank, 1)
+        self.assertTrue(reg.achievement_certificate_no.startswith('TCE-ACH-'))
+
+        self.client.post(
+            reverse('set_contest_participant_achievement', args=[self.contest.pk, reg.pk]),
+            {'achievement_rank': ''},
+        )
+        reg.refresh_from_db()
+        self.assertIsNone(reg.achievement_rank)
+
+        # Event participant rank assignment
+        ev = Event.objects.create(Event_Name='AI Hackathon', Event_State=True)
+        ev_reg = Registration.objects.create(
+            Name='Event Runner Up',
+            Reg_No='22C802',
+            Email_id='runner802@student.tce.edu',
+            Event_Name=ev.Event_Name,
+            event=ev,
+        )
+        ev_res = self.client.post(
+            reverse('set_event_participant_achievement', args=[ev.pk, ev_reg.pk]),
+            {'achievement_rank': '3'},
+        )
+        self.assertEqual(ev_res.status_code, 302)
+        ev_reg.refresh_from_db()
+        self.assertTrue(ev_reg.Attendance)
+        self.assertEqual(ev_reg.achievement_rank, 3)
+        self.assertTrue(ev_reg.achievement_certificate_no.startswith('TCE-ACH-'))
 
 
 class ProblemManagementTests(_IsolatedProblemsRootMixin, TestCase):
@@ -1963,6 +2024,38 @@ class ArenaEnhancementsTests(_IsolatedProblemsRootMixin, TestCase):
             contest=self.contest,
         )
         finish_url = reverse('arena_finish', args=[self.contest.pk])
+        # Tab-limit auto-submit reason redirects cleanly to auto-submitted screen
+        auto_res = self.client.post(
+            finish_url,
+            {'reason': 'tab_limit'},
+            content_type='application/json',
+        )
+        self.assertEqual(auto_res.status_code, 200)
+        auto_payload = auto_res.json()
+        self.assertTrue(auto_payload['completed'])
+        self.assertIn('reason=tab_limit', auto_payload['redirect_url'])
+
+        auto_page = self.client.get(auto_payload['redirect_url'])
+        self.assertEqual(auto_page.status_code, 200)
+        self.assertContains(auto_page, 'Contest Auto-Submitted')
+        self.assertContains(auto_page, 'more than 3 tab switches')
+        self.assertNotContains(auto_page, 'id="source"')
+
+        # Standard manual finish still works idempotently and shows submitted banner
+        other2 = User.objects.create_user(
+            username='student3_25C102',
+            email='other2@student.tce.edu',
+            password='StudentPassword123!',
+        )
+        Registration.objects.create(
+            Name='Student Three',
+            Reg_No='25C102',
+            Email_id='other2@student.tce.edu',
+            Department='Computer Science and Engineering',
+            Event_Name=self.contest.Contest_Name,
+            contest=self.contest,
+        )
+        self.client.force_login(other2)
         res = self.client.post(finish_url)
         self.assertEqual(res.status_code, 200)
         payload = res.json()
@@ -2020,8 +2113,15 @@ class ArenaEnhancementsTests(_IsolatedProblemsRootMixin, TestCase):
         self.assertIn('Tab Switch Warning', editor_js)
         self.assertIn('Tab Switch Limit Exceeded', editor_js)
         self.assertIn('MAX_TAB_WARNINGS = 3', editor_js)
+        self.assertIn('More than \' + MAX_TAB_WARNINGS + \' tab switches will automatically submit your contest.', editor_js)
+        self.assertIn('triggerTabLimitAutoSubmit', editor_js)
+        self.assertIn('AUTO_PAIRS', editor_js)
+        self.assertIn("editor.addKeyMap", editor_js)
         self.assertIn("localStorage.getItem('arena:theme')", editor_js)
         self.assertIn('Submitting Contest…', editor_js)
+
+        arena_html = (Path(__file__).resolve().parent / 'templates' / 'arena.html').read_text(encoding='utf-8')
+        self.assertIn('More than 3 tab switches will automatically submit your contest.', arena_html)
 
         self.assertIn('body.arena-dark', contest_css)
         self.assertIn('.paste-warning', contest_css)
@@ -2037,6 +2137,16 @@ class ArenaEnhancementsTests(_IsolatedProblemsRootMixin, TestCase):
         self.assertIn('html[data-theme="dark"]', admin_css)
         self.assertNotIn(':root, [data-theme="dark"], [data-theme="light"]', admin_css)
         self.assertIn("localStorage.getItem('theme')", admin_base)
+        self.assertIn('.object-tools a', admin_css)
+        self.assertIn('justify-content: center !important', admin_css)
+
+        main_css = (base_dir / 'static' / 'registration' / 'main.css').read_text(encoding='utf-8')
+        contest_css = (Path(__file__).resolve().parent / 'static' / 'arena' / 'contest.css').read_text(encoding='utf-8')
+        self.assertIn('.btn-tce', main_css)
+        self.assertIn('justify-content: center;', main_css)
+        self.assertIn('align-items: center;', main_css)
+        self.assertIn('.problem-tabs a', contest_css)
+        self.assertIn('justify-content:center', contest_css)
         self.assertIn(".theme-toggle", admin_base)
         self.assertIn("var next = current === 'dark' ? 'light' : 'dark';", admin_base)
 

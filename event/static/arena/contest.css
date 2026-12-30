@@ -3,8 +3,9 @@
 .arena-head h2 {margin:.25rem 0 0; font-size:clamp(1.5rem,3vw,2.05rem)}
 .arena-timer {font:600 .85rem monospace; padding:7px 11px; background:#f4e9ec; color:#820a22; border-radius:7px}
 .problem-tabs {flex-wrap:wrap; margin-bottom:18px}
-.problem-tabs a {padding:7px 13px; border-radius:7px; font-weight:600; font-size:.875rem; color:#4b586b; background:white; border:1px solid #dfe4ea}
+.problem-tabs a {display:inline-flex; align-items:center; justify-content:center; text-align:center; gap:.35rem; padding:7px 13px; border-radius:7px; font-weight:600; font-size:.875rem; color:#4b586b; background:white; border:1px solid #dfe4ea}
 .problem-tabs [aria-current],.problem-tabs a:hover {background:#7c041b; color:white; border-color:#7c041b; text-decoration:none}
+.arena-head .btn, .contest-pane .btn, .arena-finished-card .btn, .arena-tab-modal .btn, .arena-finish-modal .btn {display:inline-flex; align-items:center; justify-content:center; text-align:center; gap:.35rem}
 .arena-grid {display:grid; grid-template-columns:minmax(0, 5fr) minmax(0, 7fr); gap:20px; align-items:start}
 .contest-pane {background:#fff; border:1px solid #dce2e8; border-radius:15px; overflow:hidden; box-shadow:0 5px 16px #13253906}
 .statement {font-size:.94rem; overflow-wrap:anywhere; padding:24px}

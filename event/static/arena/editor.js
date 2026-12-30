@@ -17,6 +17,7 @@
     cpp: 'text/x-c++src',
     c: 'text/x-csrc',
     java: 'text/x-java',
+    javascript: 'text/javascript',
     csharp: 'text/x-csharp',
     scala: 'text/x-scala'
   };
@@ -34,6 +35,204 @@
   });
 
   editor?.setSize('100%', 342);
+
+  // Auto-close paired brackets and quotes inside the code editor
+  const AUTO_PAIRS = {
+    '(': ')',
+    '[': ']',
+    '{': '}',
+    '"': '"',
+    "'": "'"
+  };
+
+  const CLOSE_PAIRS = new Set([')', ']', '}']);
+
+  const canAutoPairAt = (lineText, chPos, openCh, isQuote) => {
+    const prevCh = chPos > 0 ? lineText.charAt(chPos - 1) : '';
+    const nextCh = lineText.charAt(chPos);
+
+    if (isQuote) {
+      if (prevCh === '\\' || /[A-Za-z0-9_\\'"]/.test(prevCh)) {
+        return false;
+      }
+      // If line already has an unclosed quote of this type before cursor, let the user close it
+      let count = 0;
+      for (let i = 0; i < chPos; i += 1) {
+        if (lineText.charAt(i) === openCh && lineText.charAt(i - 1) !== '\\') {
+          count += 1;
+        }
+      }
+      if (count % 2 === 1) {
+        return false;
+      }
+    }
+
+    return !nextCh || /^[\s)\]},;:.'"<>]$/.test(nextCh);
+  };
+
+  const handleOpenPair = (cm, openCh) => {
+    const closeCh = AUTO_PAIRS[openCh];
+    const isQuote = openCh === '"' || openCh === "'";
+
+    if (cm.somethingSelected()) {
+      cm.operation(() => {
+        const wrapped = cm.getSelections().map(sel => openCh + sel + closeCh);
+        cm.replaceSelections(wrapped, 'around');
+      });
+      return;
+    }
+
+    const cur = cm.getCursor();
+    const lineText = cm.getLine(cur.line) || '';
+    const prevCh = cur.ch > 0 ? lineText.charAt(cur.ch - 1) : '';
+    const nextCh = lineText.charAt(cur.ch);
+
+    if (isQuote && nextCh === openCh && prevCh !== '\\') {
+      cm.setCursor({ line: cur.line, ch: cur.ch + 1 });
+      return;
+    }
+
+    if (!canAutoPairAt(lineText, cur.ch, openCh, isQuote)) {
+      return window.CodeMirror.Pass;
+    }
+
+    cm.operation(() => {
+      cm.replaceRange(openCh + closeCh, cur, cur, '+input');
+      cm.setCursor({ line: cur.line, ch: cur.ch + 1 });
+    });
+  };
+
+  const handleClosePair = (cm, closeCh) => {
+    if (cm.somethingSelected()) {
+      return window.CodeMirror.Pass;
+    }
+
+    const cur = cm.getCursor();
+    const lineText = cm.getLine(cur.line) || '';
+
+    if (lineText.charAt(cur.ch) === closeCh) {
+      cm.setCursor({ line: cur.line, ch: cur.ch + 1 });
+      return;
+    }
+
+    return window.CodeMirror.Pass;
+  };
+
+  const handlePairBackspace = cm => {
+    if (cm.somethingSelected()) {
+      return window.CodeMirror.Pass;
+    }
+
+    const cur = cm.getCursor();
+    const lineText = cm.getLine(cur.line) || '';
+    const prevCh = cur.ch > 0 ? lineText.charAt(cur.ch - 1) : '';
+    const nextCh = lineText.charAt(cur.ch);
+
+    if (AUTO_PAIRS[prevCh] && AUTO_PAIRS[prevCh] === nextCh) {
+      cm.replaceRange(
+        '',
+        { line: cur.line, ch: cur.ch - 1 },
+        { line: cur.line, ch: cur.ch + 1 },
+        '+delete'
+      );
+      return;
+    }
+
+    return window.CodeMirror.Pass;
+  };
+
+  const handlePairEnter = cm => {
+    if (cm.somethingSelected()) {
+      return window.CodeMirror.Pass;
+    }
+
+    const cur = cm.getCursor();
+    const lineText = cm.getLine(cur.line) || '';
+    const prevCh = cur.ch > 0 ? lineText.charAt(cur.ch - 1) : '';
+    const nextCh = lineText.charAt(cur.ch);
+
+    if (prevCh === '{' && nextCh === '}') {
+      const baseIndent = (lineText.match(/^\s*/) || [''])[0];
+      const innerIndent = baseIndent + '    ';
+      cm.operation(() => {
+        cm.replaceRange('\n' + innerIndent + '\n' + baseIndent, cur, cur, '+input');
+        cm.setCursor({ line: cur.line + 1, ch: innerIndent.length });
+      });
+      return;
+    }
+
+    return window.CodeMirror.Pass;
+  };
+
+  if (editor) {
+    editor.addKeyMap({
+      "'('": cm => handleOpenPair(cm, '('),
+      "'['": cm => handleOpenPair(cm, '['),
+      "'{'": cm => handleOpenPair(cm, '{'),
+      "'\"'": cm => handleOpenPair(cm, '"'),
+      "'''": cm => handleOpenPair(cm, "'"),
+      "')'": cm => handleClosePair(cm, ')'),
+      "']'": cm => handleClosePair(cm, ']'),
+      "'}'": cm => handleClosePair(cm, '}'),
+      Backspace: handlePairBackspace,
+      Enter: handlePairEnter
+    });
+  } else if (source) {
+    source.addEventListener('keydown', e => {
+      if (e.ctrlKey || e.metaKey || e.altKey) {
+        return;
+      }
+
+      const start = source.selectionStart;
+      const end = source.selectionEnd;
+      const val = source.value;
+
+      if (e.key in AUTO_PAIRS) {
+        const closeCh = AUTO_PAIRS[e.key];
+        const isQuote = e.key === '"' || e.key === "'";
+        const prevCh = start > 0 ? val.charAt(start - 1) : '';
+        const nextCh = val.charAt(end);
+
+        if (start === end && isQuote && nextCh === e.key && prevCh !== '\\') {
+          e.preventDefault();
+          source.setSelectionRange(start + 1, start + 1);
+          return;
+        }
+
+        const lineStart = val.lastIndexOf('\n', start - 1) + 1;
+        const lineEndIdx = val.indexOf('\n', end);
+        const currentLine = val.slice(lineStart, lineEndIdx === -1 ? val.length : lineEndIdx);
+        if (start === end && !canAutoPairAt(currentLine, start - lineStart, e.key, isQuote)) {
+          return;
+        }
+
+        e.preventDefault();
+        const selected = val.slice(start, end);
+        source.value = val.slice(0, start) + e.key + selected + closeCh + val.slice(end);
+        const caretStart = start === end ? start + 1 : start;
+        const caretEnd = start === end ? start + 1 : end + 2;
+        source.setSelectionRange(caretStart, caretEnd);
+        source.dispatchEvent(new Event('input'));
+        return;
+      }
+
+      if (CLOSE_PAIRS.has(e.key) && start === end && val.charAt(start) === e.key) {
+        e.preventDefault();
+        source.setSelectionRange(start + 1, start + 1);
+        return;
+      }
+
+      if (e.key === 'Backspace' && start === end && start > 0) {
+        const prevCh = val.charAt(start - 1);
+        if (AUTO_PAIRS[prevCh] && AUTO_PAIRS[prevCh] === val.charAt(start)) {
+          e.preventDefault();
+          source.value = val.slice(0, start - 1) + val.slice(start + 1);
+          source.setSelectionRange(start - 1, start - 1);
+          source.dispatchEvent(new Event('input'));
+        }
+      }
+    });
+  }
 
   // Full-screen dark mode toggle
 
@@ -439,7 +638,11 @@
         msgEl.textContent =
           'Warning ' +
           count + ' of ' + MAX_TAB_WARNINGS +
-          ': Switching tabs or leaving the coding window is not permitted during this contest. Please stay on this tab.';
+          ': Switching tabs or leaving the coding window is not permitted during this contest. ' +
+          'More than ' + MAX_TAB_WARNINGS + ' tab switches will automatically submit your contest.' +
+          (count === MAX_TAB_WARNINGS
+            ? ' This is your final warning — the next tab switch will submit the whole contest.'
+            : '');
       }
     } else {
       if (titleEl) {
@@ -457,15 +660,16 @@
         msgEl.textContent =
           'You have exceeded the maximum limit of ' +
           MAX_TAB_WARNINGS +
-          ' tab-switch warnings (total switches: ' +
+          ' tab switches (switch #' +
           count +
-          '). Please remain on this contest tab.';
+          '). Your contest is being automatically submitted now…';
       }
     }
   };
 
   let isNavigating = false;
   let suppressBlur = false;
+  let autoSubmitTriggered = false;
   let lastSwitchAt = 0;
   let blurCheckTimer = null;
 
@@ -521,6 +725,10 @@
       tabModal.show();
     } else if (tabModalEl) {
       tabModalEl.classList.add('show');
+    }
+
+    if (tabSwitches > MAX_TAB_WARNINGS) {
+      triggerTabLimitAutoSubmit();
     }
   };
 
@@ -650,8 +858,9 @@
     }
 
     if (grading === 'local') {
+      const langLabel = lang.options[lang.selectedIndex]?.textContent || 'Selected';
       note +=
-        'Python compiler ready · Submit Code evaluates all test cases and saves your score.';
+        langLabel + ' compiler ready · Submit Code evaluates all test cases and saves your score.';
     }
 
     if (grading === 'judge0') {
@@ -724,7 +933,82 @@
     };
   }
 
-  // Contest completion modal
+  // Contest submission helpers (manual Submit All & 4th-tab-switch auto-submit)
+
+  async function submitWholeContest(reason = '') {
+    const finishUrl = finishModalEl?.dataset.finishUrl;
+    if (!finishUrl) {
+      return null;
+    }
+
+    const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]')?.value || '';
+    const res = await fetch(finishUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRFToken': csrfToken
+      },
+      body: JSON.stringify(reason ? { reason } : {})
+    });
+
+    const data = await res.json();
+    if (!res.ok) {
+      const err = new Error(data.error || 'Could not submit contest.');
+      err.status = res.status;
+      throw err;
+    }
+
+    return data;
+  }
+
+  function triggerTabLimitAutoSubmit(attempt = 0) {
+    if (autoSubmitTriggered && attempt === 0) {
+      return;
+    }
+
+    autoSubmitTriggered = true;
+    isNavigating = true;
+    ended = true;
+    controls();
+    editor?.setOption('readOnly', true);
+
+    const ackBtn = get('tab-warning-ack');
+    const closeBtn = tabModalEl?.querySelector('.btn-close');
+    if (closeBtn) {
+      closeBtn.disabled = true;
+    }
+    if (ackBtn) {
+      ackBtn.disabled = true;
+      ackBtn.textContent = 'Submitting Contest…';
+    }
+
+    submitWholeContest('tab_limit')
+      .then(data => {
+        if (data?.redirect_url) {
+          try { sessionStorage.removeItem(tabKey); } catch {}
+          window.location.href = data.redirect_url;
+        }
+      })
+      .catch(err => {
+        if (attempt < 20 && (err?.status === 409 || err?.status === 429 || err?.status === 503)) {
+          setTimeout(() => triggerTabLimitAutoSubmit(attempt + 1), 1500);
+          return;
+        }
+
+        const msgEl = get('tab-warning-message');
+        if (msgEl) {
+          msgEl.textContent =
+            (err?.message || 'Unable to submit contest automatically right now.') +
+            ' Click "Submit Contest Now" below to finish your submission.';
+        }
+        if (ackBtn) {
+          ackBtn.disabled = false;
+          ackBtn.textContent = 'Submit Contest Now';
+          ackBtn.removeAttribute('data-bs-dismiss');
+          ackBtn.onclick = () => triggerTabLimitAutoSubmit(0);
+        }
+      });
+  }
 
   if (finishModalEl) {
     const renderFinishSummary = () => {
@@ -837,29 +1121,11 @@
         controls();
 
         try {
-          const res = await fetch(
-            finishModalEl.dataset.finishUrl,
-            {
-              method: 'POST',
-              headers: {
-                'X-CSRFToken': document.querySelector(
-                  '[name=csrfmiddlewaretoken]'
-                ).value
-              }
-            }
-          );
+          const data = await submitWholeContest('manual');
 
-          const data = await res.json();
-
-          if (!res.ok) {
-            throw new Error(
-              data.error ||
-              'Could not submit contest.'
-            );
+          if (data?.redirect_url) {
+            window.location.href = data.redirect_url;
           }
-
-          window.location.href =
-            data.redirect_url;
 
         } catch (err) {
           isNavigating = false;
@@ -1566,5 +1832,15 @@
   }
 
   resumeOutstandingSubmission();
+
+  if (tabSwitches > MAX_TAB_WARNINGS) {
+    updateTabModalContent(tabSwitches);
+    if (tabModal) {
+      tabModal.show();
+    } else if (tabModalEl) {
+      tabModalEl.classList.add('show');
+    }
+    triggerTabLimitAutoSubmit();
+  }
 
 })();

@@ -298,6 +298,11 @@ class DashboardIntegrationTests(TestCase):
 
         self.assertNotContains(
             response,
+            'Recent Submissions',
+        )
+
+        self.assertNotContains(
+            response,
             'Coding Contest Management',
         )
 

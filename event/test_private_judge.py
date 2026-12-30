@@ -130,3 +130,79 @@ class PrivateJudgeTests(TestCase):
         self.assertNotContains(page, 'value="cpp"')
         self.contest.refresh_from_db()
         self.assertIn('cpp', self.contest.allowed_languages)
+
+    @override_settings(
+        BUILD_X_LOCAL_COMPILERS=True,
+        BUILD_X_PYTHON_ENGINE='local',
+        BUILD_X_TRUST_JUDGE=False,
+    )
+    @patch.dict('os.environ', BUILD_X_SAMPLE_ENGINE='')
+    @patch('requests.Session.request', side_effect=AssertionError('Unexpected external call'))
+    def test_local_compilers_compile_and_grade_c_cpp_java_js(self, _request):
+        from .local_judge import has_compiler
+
+        programs = {
+            'c': (
+                '#include <stdio.h>\n'
+                'int main(void){ long long x; if(scanf("%lld",&x)==1) printf("%lld", x*2); return 0; }'
+            ),
+            'cpp': (
+                '#include <iostream>\n'
+                'int main(){ long long x; if(std::cin >> x) std::cout << (x*2); return 0; }'
+            ),
+            'java': (
+                'class Solution { public static void main(String[] args){ '
+                'long x = new java.util.Scanner(System.in).nextLong(); System.out.println(x * 2); } }'
+            ),
+            'javascript': (
+                'const n = Number(require("fs").readFileSync(0, "utf8").trim()); console.log(n * 2);'
+            ),
+        }
+        broken_programs = {
+            'c': '#include <stdio.h>\nint main(void){ int x = ; return 0; }',
+            'cpp': '#include <iostream>\nint main(){ std::cout << undeclared_var << "\\n"; }',
+            'java': 'public class BrokenMain { public static void main(String[] args){ int x = ; } }',
+            'javascript': 'function broken( { return 1; }',
+        }
+
+        self.contest.allowed_languages = 'python,cpp,c,java,javascript'
+        self.contest.save(update_fields=['allowed_languages'])
+
+        page = self.client.get(f'/contests/{self.contest.pk}/code/')
+        self.assertEqual(page.status_code, 200)
+        run_url = f'/api/problems/{self.problem.pk}/runs/'
+
+        for lang, valid_code in programs.items():
+            if not has_compiler(lang):
+                continue
+            with self.subTest(language=lang):
+                self.assertIn(lang, page.context['languages'])
+
+                run_res = self.client.post(
+                    run_url,
+                    {'language': lang, 'source_code': valid_code},
+                    content_type='application/json',
+                )
+                self.assertEqual(run_res.status_code, 200, run_res.content)
+                self.assertEqual(run_res.json()['status'], 'ACCEPTED')
+
+                sub_res = self.client.post(
+                    self.api,
+                    {'language': lang, 'source_code': valid_code},
+                    content_type='application/json',
+                )
+                self.assertEqual(sub_res.status_code, 201, sub_res.content)
+                payload = sub_res.json()
+                self.assertEqual(payload['status'], 'ACCEPTED')
+                self.assertEqual(payload['score'], 30)
+                self.assertNotIn(b'5426', sub_res.content)
+
+                err_res = self.client.post(
+                    run_url,
+                    {'language': lang, 'source_code': broken_programs[lang]},
+                    content_type='application/json',
+                )
+                self.assertEqual(err_res.status_code, 200, err_res.content)
+                err_payload = err_res.json()
+                self.assertEqual(err_payload['status'], 'COMPILATION_ERROR')
+                self.assertTrue(err_payload['compiler'])

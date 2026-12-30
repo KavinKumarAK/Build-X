@@ -53,6 +53,17 @@ class Registration(models.Model):
         related_name='registrations',
         help_text='Linked coding contest when registered for a contest'
     )
+    CERTIFICATE_TYPE_CHOICES = (
+        ('participation', 'Participation'),
+        ('achievement', 'Achievement'),
+    )
+    ACHIEVEMENT_RANK_CHOICES = (
+        (1, '1st Place'),
+        (2, '2nd Place'),
+        (3, '3rd Place'),
+    )
+    ACHIEVEMENT_RANK_LABELS = dict(ACHIEVEMENT_RANK_CHOICES)
+
     event = models.ForeignKey(
         'event.Event',
         null=True,
@@ -61,9 +72,24 @@ class Registration(models.Model):
         related_name='registrations',
         help_text='Linked club event when registered for an event'
     )
+    achievement_rank = models.PositiveSmallIntegerField(
+        choices=ACHIEVEMENT_RANK_CHOICES,
+        null=True,
+        blank=True,
+        help_text='Winner rank (1st, 2nd, or 3rd Place) for Achievement certificates',
+    )
+    achievement_certificate_no = models.CharField(max_length=50, null=True, blank=True)
 
     class Meta:
         ordering = ('-id',)
+
+    @property
+    def has_achievement(self):
+        return self.achievement_rank in self.ACHIEVEMENT_RANK_LABELS
+
+    @property
+    def achievement_rank_label(self):
+        return self.ACHIEVEMENT_RANK_LABELS.get(self.achievement_rank, '')
 
     def __str__(self):
         return f"{self.Name} - {self.Reg_No} ({self.Event_Name})"
@@ -71,6 +97,16 @@ class Registration(models.Model):
 
 class Certification(models.Model):
     Certificate_No = models.CharField(max_length=50, null=True, blank=True, unique=True)
+    certificate_type = models.CharField(
+        max_length=20,
+        choices=Registration.CERTIFICATE_TYPE_CHOICES,
+        default='participation',
+    )
+    achievement_rank = models.PositiveSmallIntegerField(
+        choices=Registration.ACHIEVEMENT_RANK_CHOICES,
+        null=True,
+        blank=True,
+    )
     Name = models.CharField(null=True, max_length=100)
     Reg_No = models.CharField(null=True, max_length=20, help_text='College Reg Number')
     Email_id = models.CharField(null=True, max_length=100, help_text='College Mail ID')
@@ -81,6 +117,10 @@ class Certification(models.Model):
 
     class Meta:
         ordering = ('-created_at', '-Certificate_No')
+
+    @property
+    def achievement_rank_label(self):
+        return Registration.ACHIEVEMENT_RANK_LABELS.get(self.achievement_rank, '')
 
     def __str__(self):
         return f"Cert {self.Certificate_No}: {self.Name} - {self.Event_Name}"

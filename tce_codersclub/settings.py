@@ -221,6 +221,11 @@ JUDGE_LANGUAGES = {key: int(os.getenv('JUDGE_' + key.upper(), default))
 
 # Private default. Never fall back to sending code or hidden tests to a public provider.
 BUILD_X_PYTHON_ENGINE = os.getenv('BUILD_X_PYTHON_ENGINE', 'local').strip().lower()
+BUILD_X_LOCAL_COMPILERS = (
+    os.getenv('BUILD_X_LOCAL_COMPILERS') == '1'
+    if 'BUILD_X_LOCAL_COMPILERS' in os.environ
+    else None
+)
 BUILD_X_TRUST_JUDGE = os.getenv('BUILD_X_TRUST_JUDGE', '0') == '1'
 BUILD_X_SLOTS = max(1, min(16, int(os.getenv('BUILD_X_SLOTS', '2'))))
 # Persistent submission queue configuration

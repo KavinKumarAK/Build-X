@@ -55,6 +55,7 @@ def editor(request, cid):
             'finished_solved': user_summary['problems_solved'],
             'total_problems': contest.problems.filter(is_active=True).count(),
             'just_submitted': request.GET.get('submitted') == '1',
+            'auto_submitted_tab_limit': request.GET.get('reason') == 'tab_limit',
         })
     if not eligible(request.user, contest, timezone.now()):
         return render(request, 'arena.html', {'blocked': True}, status=403)
@@ -533,8 +534,7 @@ def execute(request, pid, submit=False):
         if engine == 'unavailable':
 
             return error(
-                'No trusted judge configured for this '
-                'language. Choose Python for local grading.',
+                'No trusted judge or local compiler is configured for this language.',
                 503,
             )
 
@@ -544,7 +544,7 @@ def execute(request, pid, submit=False):
         ):
 
             return error(
-                'Local Python needs 40–1024 MB and '
+                'Local execution needs 40–1024 MB and '
                 'a time limit up to 30 seconds.',
                 409,
             )
@@ -831,13 +831,23 @@ def finish_contest(request, cid):
             404,
         )
 
+    reason = request.GET.get('reason', '').strip().lower()
+    if not reason and request.body:
+        try:
+            body_data = json.loads(request.body.decode('utf-8'))
+            if isinstance(body_data, dict):
+                reason = str(body_data.get('reason') or '').strip().lower()
+        except (ValueError, UnicodeDecodeError):
+            reason = ''
+    suffix = '?submitted=1&reason=tab_limit' if reason == 'tab_limit' else '?submitted=1'
+
     if finished(request.user, contest):
 
         return JsonResponse({
             'completed': True,
             'redirect_url': (
                 reverse('arena', args=[contest.pk])
-                + '?submitted=1'
+                + suffix
             ),
         })
 
@@ -931,7 +941,7 @@ def finish_contest(request, cid):
         ),
         'redirect_url': (
             reverse('arena', args=[contest.pk])
-            + '?submitted=1'
+            + suffix
         ),
     })
 

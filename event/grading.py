@@ -2,6 +2,7 @@
 """Routing, admission control and atomic persistence for contest attempts."""
 
 from contextlib import contextmanager, ExitStack
+import os
 from pathlib import Path
 from filelock import FileLock, Timeout
 from django.conf import settings
@@ -49,6 +50,16 @@ def execution_cases(problem, submit):
     ]
 
 
+def _local_compilers_enabled():
+    override = getattr(settings, 'BUILD_X_LOCAL_COMPILERS', None)
+    if override is not None:
+        return bool(override)
+    env = os.getenv('BUILD_X_LOCAL_COMPILERS', '').strip()
+    if env:
+        return env == '1'
+    return bool(settings.DEBUG)
+
+
 def route(language, problem, submit):
 
     if (
@@ -70,6 +81,12 @@ def route(language, problem, submit):
         and settings.JUDGE_LANGUAGES.get(language, 0) > 0
     ):
         return 'judge0'
+
+    if (
+        _local_compilers_enabled()
+        and local_judge.has_compiler(language)
+    ):
+        return 'local'
 
     if (
         submit
@@ -129,8 +146,12 @@ def reserve(uid):
 def evaluate(engine, problem, language, source, cases):
 
     if engine == 'local':
-        return local_judge.evaluate(
-            problem, source, cases
+        if language == 'python':
+            return local_judge.evaluate(
+                problem, source, cases
+            )
+        return local_judge.evaluate_language(
+            problem, language, source, cases
         )
 
     if engine in ('wandbox', 'preview'):
@@ -225,11 +246,15 @@ def save_attempt(
             ),
             job_id=key,
             attempt_count=1,
-            worker_name={
-                'local': 'python-wasi',
-                'preview': 'wandbox-demo',
-                'judge0': 'judge0'
-            }[engine],
+            worker_name=(
+                'python-wasi'
+                if engine == 'local' and language == 'python'
+                else {
+                    'local': f'local-{language}',
+                    'preview': 'wandbox-demo',
+                    'judge0': 'judge0'
+                }[engine]
+            ),
             execution_time_ms=peak(
                 results, 'execution_time_ms'
             ),
